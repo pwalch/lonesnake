@@ -422,16 +422,21 @@ function compile_interpreter() {
     echo "  ✅ ran './configure' in ${configure_duration}s, ready to" \
         "compile interpreter."
 
-    echo "➖ Compiling Python interpreter with 'make -j2'..."
+    # Compile with as many parallel jobs as there are CPUs, and fall back to
+    # the two jobs suggested by the python.org dev guide when the number of
+    # CPUs cannot be determined.
+    # https://devguide.python.org/setup/#install-dependencies
+    local job_count
+    job_count="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)"
+
+    echo "➖ Compiling Python interpreter with 'make -j${job_count}'..."
     local start_compile_date="$SECONDS"
     local make_output
-    # On python.org, the compilation tutorial suggests to use 'make -j2'.
-    # https://devguide.python.org/setup/#install-dependencies
-    if ! make_output="$(make -C "$cache_source_dir" -j2 2>&1)"; then
-        echo "[ERROR] Detailed logs for 'make -j2':"
+    if ! make_output="$(make -C "$cache_source_dir" -j"$job_count" 2>&1)"; then
+        echo "[ERROR] Detailed logs for 'make -j${job_count}':"
         echo "$make_output"
         error_out "Could not compile Python interpreter" \
-            "with 'make -j' at '$cache_source_dir'"
+            "with 'make -j${job_count}' at '$cache_source_dir'"
     fi
     local end_compile_date="$SECONDS"
     local compile_duration=$((end_compile_date - start_compile_date))
