@@ -15,13 +15,11 @@ readonly STANDALONE_DIRNAME=".lonesnake"
 CLR_BOLD=""
 CLR_UDL=""
 CLR_RED=""
-CLR_BGR=""
 CLR_END=""
-if [[ $- == *i* ]] && [[ -x "$(command -v tput)" ]]; then
+if [[ $- == *i* ]] && command -v tput > /dev/null; then
     CLR_BOLD="$(tput bold)"  # bold
     CLR_UDL="$(tput smul)"  # underline
     CLR_RED="$(tput setaf 1)"  # red
-    CLR_BGR="$(tput setab 0)"  # background
     CLR_END="$(tput sgr0)"  # end-marker
 fi
 
@@ -46,7 +44,7 @@ echo -e "${CLR_BOLD}${PROG_NAME}${CLR_END} ${PROG_VERSION}
 
 ${CLR_BOLD}OPTIONS${CLR_END}
   ${CLR_BOLD}--version${CLR_END} or ${CLR_BOLD}-v${CLR_END}
-      Print version number of $PROG_NAME.
+      Print version number of ${PROG_NAME}.
 
   ${CLR_BOLD}--help${CLR_END} or ${CLR_BOLD}-h${CLR_END}
       Print this help message."
@@ -211,7 +209,7 @@ EOF
 )
 
 function configure_project() {
-    if [[ ! -x "$(command -v lonesnake)" ]]; then
+    if ! command -v lonesnake > /dev/null; then
         error_out "'lonesnake' command not found, please install it."
     fi
 
@@ -221,7 +219,7 @@ function configure_project() {
     while [[ "$#" -gt 0 ]]; do
         case "$1" in
             --py)
-                if [ -z "${2+x}" ]; then
+                if [[ -z "${2+x}" ]]; then
                     error_out "Please pass a version number." \
                         "Run 'lonesnake --help' for more details."
                 fi
@@ -250,20 +248,20 @@ function configure_project() {
         shift
     done
 
-    if [[ "$populate_direnv" -eq 1 ]]; then
-        if [[ ! -x "$(command -v direnv)" ]]; then
+    if [[ "${populate_direnv}" -eq 1 ]]; then
+        if ! command -v direnv > /dev/null; then
             error_out "'direnv' command not found, please install it."
         fi
     fi
 
     populate_lonesnake="1"
-    if [[ -e "$STANDALONE_DIRNAME" ]]; then
+    if [[ -e "${STANDALONE_DIRNAME}" ]]; then
         answer=""
-        echo "❓ An environment already exists at '$STANDALONE_DIRNAME'."
+        echo "❓ An environment already exists at '${STANDALONE_DIRNAME}'."
         read -rp "   Do you want to re-generate it? (y/n) " answer
-        case "$answer" in
+        case "${answer}" in
             y|Y|yes|YES)
-                rm -rf "$STANDALONE_DIRNAME"
+                rm -rf "${STANDALONE_DIRNAME}"
             ;;
             n|N|no|NO)
                 echo "  ⏭️  keeping existing environment"
@@ -275,19 +273,19 @@ function configure_project() {
         esac
     fi
 
-    if [[ "$populate_lonesnake" -eq 1 ]]; then
+    if [[ "${populate_lonesnake}" -eq 1 ]]; then
         echo "➖ generating .lonesnake"
         local lonesnake_error=""
-        if [[ -n "$py_version" ]]; then
-            if ! lonesnake_error="$(lonesnake --py "$py_version" 2>&1 >/dev/null)"; then
-                echo "$lonesnake_error" >&2
+        if [[ -n "${py_version}" ]]; then
+            if ! lonesnake_error="$(lonesnake --py "${py_version}" 2>&1 >/dev/null)"; then
+                echo "${lonesnake_error}" >&2
                 error_out "Could not generate lonesnake environment for" \
                     "CPython version '${py_version}'. Please try calling" \
                     "lonesnake directly with 'lonesnake --py ${py_version}'."
             fi
         else
             if ! lonesnake_error="$(lonesnake 2>&1 >/dev/null)"; then
-                echo "$lonesnake_error" >&2
+                echo "${lonesnake_error}" >&2
                 error_out "Could not generate lonesnake environment." \
                     "Please try calling lonesnake directly with" \
                     "'lonesnake'."
@@ -296,20 +294,20 @@ function configure_project() {
         echo "  ✅ generated"
     fi
 
-    venv_interpreter_path="$STANDALONE_DIRNAME/venv/bin/python"
-    if [[ ! -e "$venv_interpreter_path" ]]; then
-        error_out "venv interpreter does not exist: $venv_interpreter_path"
+    venv_interpreter_path="${STANDALONE_DIRNAME}/venv/bin/python"
+    if [[ ! -e "${venv_interpreter_path}" ]]; then
+        error_out "venv interpreter does not exist: ${venv_interpreter_path}"
     fi
 
-    if [[ "$populate_direnv" -eq 1 ]]; then
+    if [[ "${populate_direnv}" -eq 1 ]]; then
         echo "➖ populating .envrc"
-        echo "$kit_script" | "$venv_interpreter_path" - --direnv
+        echo "${kit_script}" | "${venv_interpreter_path}" - --direnv
         echo "  ✅ populated"
     fi
 
-    if [[ "$populate_vscode" -eq 1 ]]; then
+    if [[ "${populate_vscode}" -eq 1 ]]; then
         echo "➖ populating VS Code workspace settings"
-        echo "$kit_script" | "$venv_interpreter_path" - --vscode
+        echo "${kit_script}" | "${venv_interpreter_path}" - --vscode
         echo "  ✅ populated"
     fi
 }
@@ -336,7 +334,7 @@ fi
 mode="$1"
 shift
 
-if [[ "$mode" == "project" ]]; then
+if [[ "${mode}" == "project" ]]; then
     configure_project "$@"
 else
     error_out "Invalid subcommand: '${mode}'. There is only the" \

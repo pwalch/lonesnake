@@ -16,7 +16,7 @@ readonly PROG_NAME
 readonly STANDALONE_DIRNAME=".lonesnake"
 
 # Directory where the Python interpreter source code and build files will be stored.
-readonly CACHE_DIR="$HOME/.cache/lonesnake"
+readonly CACHE_DIR="${HOME}/.cache/lonesnake"
 
 # Latest patch version number for each supported Python minor version
 readonly LATEST_PATCH_CP37="17"
@@ -38,7 +38,7 @@ CLR_UDL=""
 CLR_RED=""
 CLR_BGR=""
 CLR_END=""
-if [[ $- == *i* ]] && [[ -x "$(command -v tput)" ]]; then
+if [[ $- == *i* ]] && command -v tput > /dev/null; then
     CLR_BOLD="$(tput bold)"  # bold
     CLR_UDL="$(tput smul)"  # underline
     CLR_RED="$(tput setaf 1)"  # red
@@ -55,15 +55,15 @@ echo -e "${CLR_BOLD}${PROG_NAME}${CLR_END} ${PROG_VERSION}
     lonesnake --py ${DEFAULT_CP_VERSION}
 
   Creates a standalone Python environment in a new directory named
-  '$STANDALONE_DIRNAME' inside your working directory. This environment includes
+  '${STANDALONE_DIRNAME}' inside your working directory. This environment includes
   a CPython interpreter built from source and a venv created with that
   interpreter.
-  The source and build files are cached in '$CACHE_DIR'.
+  The source and build files are cached in '${CACHE_DIR}'.
 
 ${CLR_BOLD}OPTIONS${CLR_END}
   ${CLR_BOLD}--py${CLR_END} ${CLR_UDL}VERSION${CLR_END}
        Pass a version number to install the CPython interpreter
-       version of your choice. By default, the version $DEFAULT_CP_VERSION
+       version of your choice. By default, the version ${DEFAULT_CP_VERSION}
        is installed. Only versions from CPython 3.7+ are supported.
        If you pass only a minor version number such as '${DEFAULT_CP_MINOR}', the
        latest released patch of this minor version will be used.
@@ -74,7 +74,7 @@ ${CLR_BOLD}OPTIONS${CLR_END}
        https://www.python.org/downloads/
 
   ${CLR_BOLD}--version${CLR_END} or ${CLR_BOLD}-v${CLR_END}
-      Print version number of $PROG_NAME.
+      Print version number of ${PROG_NAME}.
 
   ${CLR_BOLD}--help${CLR_END} or ${CLR_BOLD}-h${CLR_END}
       Print this help message.
@@ -95,20 +95,20 @@ function error_out() {
 }
 
 function check_prerequisites() {
-    if [[ "$OSTYPE" != "linux-gnu"* ]] && [[ "$OSTYPE" != "darwin"* ]]; then
-        error_out "Your OS '$OSTYPE' is not supported. Only Linux and macOS" \
+    if [[ "${OSTYPE}" != "linux-gnu"* ]] && [[ "${OSTYPE}" != "darwin"* ]]; then
+        error_out "Your OS '${OSTYPE}' is not supported. Only Linux and macOS" \
             "are supported for now."
     fi
 
-    if [[ ! -x "$(command -v curl)" ]]; then
+    if ! command -v curl > /dev/null; then
         error_out "'curl' command not found, please install it."
     fi
 
-    if [[ ! -x "$(command -v make)" ]]; then
+    if ! command -v make > /dev/null; then
         error_out "'make' command not found, please install it."
     fi
 
-    if [[ "$OSTYPE" == "darwin"* ]] && [[ ! -x "$(command -v brew)" ]]; then
+    if [[ "${OSTYPE}" == "darwin"* ]] && ! command -v brew > /dev/null; then
         error_out "'brew' command not found even though you are on macOS, please" \
             "install Homebrew."
     fi
@@ -124,35 +124,35 @@ function main() {
     local cpython_major=""
     local cpython_minor=""
     local cpython_patch=""
-    if [[ $user_standalone_version =~ ^([0-9]+)\.([0-9]+)$ ]]; then
+    if [[ ${user_standalone_version} =~ ^([0-9]+)\.([0-9]+)$ ]]; then
         local cpython_major="${BASH_REMATCH[1]}"
         local cpython_minor="${BASH_REMATCH[2]}"
-    elif [[ $user_standalone_version =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+    elif [[ ${user_standalone_version} =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
         local cpython_major="${BASH_REMATCH[1]}"
         local cpython_minor="${BASH_REMATCH[2]}"
         local cpython_patch="${BASH_REMATCH[3]}"
     else
-        error_out "The version number you passed '$user_standalone_version' does not" \
+        error_out "The version number you passed '${user_standalone_version}' does not" \
             "follow the X.Y.Z or X.Y release formats. Please pass a version number" \
-            "like '$DEFAULT_CP_VERSION' or '${DEFAULT_CP_MINOR}'."
+            "like '${DEFAULT_CP_VERSION}' or '${DEFAULT_CP_MINOR}'."
     fi
 
-    check_cpython_major_minor_version "$cpython_major" "$cpython_minor"
+    check_cpython_major_minor_version "${cpython_major}" "${cpython_minor}"
 
     # If the user provides just the major and the minor version numbers, we try to
     # guess the patch version number.
-    if [[ -z "$cpython_patch" ]]; then
-        cpython_patch="$(guess_cpython_patch_number "$cpython_minor")"
+    if [[ -z "${cpython_patch}" ]]; then
+        cpython_patch="$(guess_cpython_patch_number "${cpython_minor}")"
     fi
 
-    create_standalone_dir "$cpython_major" "$cpython_minor" "$cpython_patch"
+    create_standalone_dir "${cpython_major}" "${cpython_minor}" "${cpython_patch}"
 }
 
 function check_cpython_major_minor_version() {
     local major_number="$1"
     local minor_number="$2"
 
-    if [[ "$major_number" != "3" ]] || [[ "$minor_number" -lt "7" ]]; then
+    if [[ "${major_number}" != "3" ]] || [[ "${minor_number}" -lt "7" ]]; then
         error_out "Python version '${major_number}.${minor_number}' that you" \
             "requested is not supported. Please use Python 3.7+."
     fi
@@ -161,42 +161,44 @@ function check_cpython_major_minor_version() {
 function guess_cpython_patch_number() {
     local minor="$1"
 
-    case "$minor" in
+    case "${minor}" in
         7)
-           echo "$LATEST_PATCH_CP37"
+           echo "${LATEST_PATCH_CP37}"
            return
         ;;
         8)
-           echo "$LATEST_PATCH_CP38"
+           echo "${LATEST_PATCH_CP38}"
            return
         ;;
         9)
-           echo "$LATEST_PATCH_CP39"
+           echo "${LATEST_PATCH_CP39}"
            return
         ;;
         10)
-           echo "$LATEST_PATCH_CP310"
+           echo "${LATEST_PATCH_CP310}"
            return
         ;;
         11)
-           echo "$LATEST_PATCH_CP311"
+           echo "${LATEST_PATCH_CP311}"
            return
         ;;
         12)
-           echo "$LATEST_PATCH_CP312"
+           echo "${LATEST_PATCH_CP312}"
            return
         ;;
         13)
-           echo "$LATEST_PATCH_CP313"
+           echo "${LATEST_PATCH_CP313}"
            return
         ;;
         14)
-           echo "$LATEST_PATCH_CP314"
+           echo "${LATEST_PATCH_CP314}"
            return
         ;;
+        *)
+           error_out "Could not find the Python minor version '${minor}' that" \
+               "you requested."
+        ;;
     esac
-
-    error_out "Could not find the Python minor version '$minor' that you requested."
 }
 
 function create_standalone_dir() {
@@ -208,51 +210,51 @@ function create_standalone_dir() {
 
     echo -e "We are going to install a standalone Python environment in directory"
     echo -e "${CLR_BOLD}${STANDALONE_DIRNAME}${CLR_END}, which will include the" \
-        "CPython $standalone_version interpreter"
+        "CPython ${standalone_version} interpreter"
     echo -e "as well as a venv based on this interpreter."
     echo
 
-    remove_standalone_dir "$STANDALONE_DIRNAME"
+    remove_standalone_dir "${STANDALONE_DIRNAME}"
 
     local cache_source_dir="${CACHE_DIR}/${standalone_version}"
-    ensure_cache_dir "$cache_source_dir" "$standalone_version"
+    ensure_cache_dir "${cache_source_dir}" "${standalone_version}"
 
     echo -e "${CLR_BOLD}CPYTHON INTERPRETER COMPILATION & INSTALLATION${CLR_END}"
     local interpreter_rel_dir="${STANDALONE_DIRNAME}/interpreter"
     local interpreter_dir="${PWD}/${STANDALONE_DIRNAME}/interpreter"
-    compile_and_install_cpython "$standalone_version" "$cache_source_dir" \
-        "$interpreter_rel_dir" "$interpreter_dir"
+    compile_and_install_cpython "${standalone_version}" "${cache_source_dir}" \
+        "${interpreter_rel_dir}" "${interpreter_dir}"
 
     local python_binary_name="python${cpython_major}.${cpython_minor}"
     local standalone_rel_bin="${interpreter_rel_dir}/usr/local/bin/${python_binary_name}"
-    verify_interpreter "$standalone_version" "$standalone_rel_bin"
+    verify_interpreter "${standalone_version}" "${standalone_rel_bin}"
     echo
 
     echo -e "${CLR_BOLD}VENV INSTALLATION${CLR_END}"
     local venv_rel_dir="${STANDALONE_DIRNAME}/venv"
-    install_venv "$venv_rel_dir" "$standalone_rel_bin"
+    install_venv "${venv_rel_dir}" "${standalone_rel_bin}"
 
     echo
 
     echo -e "${CLR_BOLD}SUMMARY${CLR_END}"
-    print_install_success "$STANDALONE_DIRNAME" "$interpreter_rel_dir" \
-        "$venv_rel_dir"
+    print_install_success "${STANDALONE_DIRNAME}" "${interpreter_rel_dir}" \
+        "${venv_rel_dir}"
 
-    print_activation_instructions "$venv_rel_dir"
+    print_activation_instructions "${venv_rel_dir}"
 }
 
 function remove_standalone_dir() {
     local standalone_dir_path="$1"
 
     # If standalone directory does not exist, we don't need to delete it
-    if [[ ! -d "$standalone_dir_path" ]]; then
+    if [[ ! -d "${standalone_dir_path}" ]]; then
         return
     fi
 
     local answer="y"
-    echo "❓ An environment already exists at '$standalone_dir_path'."
+    echo "❓ An environment already exists at '${standalone_dir_path}'."
     read -rp "   Do you want to remove it? (y/n) " answer
-    case "$answer" in
+    case "${answer}" in
         y|Y|yes|YES)
             # If yes, we are continuing, in other cases we abort.
         ;;
@@ -265,10 +267,10 @@ function remove_standalone_dir() {
         ;;
     esac
 
-    echo "🗑️  Deleting old '$standalone_dir_path' directory now so we can start with"
+    echo "🗑️  Deleting old '${standalone_dir_path}' directory now so we can start with"
     echo "   a clean state."
-    if ! rm -rf "$standalone_dir_path"; then
-        error_out "Could not remove old environment directory at '$standalone_dir_path'."
+    if ! rm -rf "${standalone_dir_path}"; then
+        error_out "Could not remove old environment directory at '${standalone_dir_path}'."
     fi
     echo "  ✅ deleted old environment directory"
     echo
@@ -278,14 +280,14 @@ function ensure_cache_dir() {
     local cache_source_dir="$1"
     local standalone_version="$2"
 
-    if ! mkdir -p "$CACHE_DIR"; then
+    if ! mkdir -p "${CACHE_DIR}"; then
         error_out "Could not create cache directory for the interpreters" \
-            "at '$CACHE_DIR'."
+            "at '${CACHE_DIR}'."
     fi
 
-    if ! mkdir -p "$cache_source_dir"; then
+    if ! mkdir -p "${cache_source_dir}"; then
         error_out "Could not create cache directory for CPython version" \
-            "$standalone_version."
+            "${standalone_version}."
     fi
 }
 
@@ -295,49 +297,49 @@ function compile_and_install_cpython() {
     local interpreter_rel_dir="$3"
     local interpreter_dir="$4"
 
-    echo "➖ Looking for a previous build of CPython $standalone_version interpreter in"
-    echo "the cache at '$cache_source_dir'..."
-    local ready_file="$cache_source_dir/ready"
-    if [[ -f "$ready_file" ]]; then
-        skip_compile_interpreter "$standalone_version" "$cache_source_dir"
+    echo "➖ Looking for a previous build of CPython ${standalone_version} interpreter in"
+    echo "the cache at '${cache_source_dir}'..."
+    local ready_file="${cache_source_dir}/ready"
+    if [[ -f "${ready_file}" ]]; then
+        skip_compile_interpreter "${standalone_version}" "${cache_source_dir}"
     else
         # If the 'ready' file does not exist, it means a previous build was aborted
         # before completion, so the directory is not in a usable state and we must
         # remove it and start from scratch.
         if ! rm -rf -- "${cache_source_dir:?}"; then
             error_out "Could not remove the incomplete build of CPython" \
-                "$standalone_version at '$cache_source_dir'."
+                "${standalone_version} at '${cache_source_dir}'."
         fi
-        ensure_cache_dir "$cache_source_dir" "$standalone_version"
+        ensure_cache_dir "${cache_source_dir}" "${standalone_version}"
 
-        compile_interpreter "$standalone_version" "$ready_file" "$cache_source_dir"
+        compile_interpreter "${standalone_version}" "${ready_file}" "${cache_source_dir}"
     fi
 
-    install_interpreter "$interpreter_rel_dir" \
-        "$interpreter_dir" "$cache_source_dir"
+    install_interpreter "${interpreter_rel_dir}" \
+        "${interpreter_dir}" "${cache_source_dir}"
 }
 
 function verify_interpreter() {
     local standalone_version="$1"
     local standalone_rel_bin="$2"
 
-    echo "➖ Verifying that the interpreter located at '$standalone_rel_bin' runs and" \
+    echo "➖ Verifying that the interpreter located at '${standalone_rel_bin}' runs and" \
         "returns the expected version..."
 
     local version_stdout
-    if ! version_stdout="$("$standalone_rel_bin" --version)"; then
-        error_out "Could not get Python version using interpreter: $standalone_rel_bin"
+    if ! version_stdout="$("${standalone_rel_bin}" --version)"; then
+        error_out "Could not get Python version using interpreter: ${standalone_rel_bin}"
     fi
 
-    local expected_version_stdout="Python $standalone_version"
-    if [[ "$version_stdout" != "Python $standalone_version" ]]; then
-        error_out "Version of interpreter at '$standalone_rel_bin'" \
+    local expected_version_stdout="Python ${standalone_version}"
+    if [[ "${version_stdout}" != "Python ${standalone_version}" ]]; then
+        error_out "Version of interpreter at '${standalone_rel_bin}'" \
             "('${version_stdout}') does not match expected version" \
-            "'$expected_version_stdout'."
+            "'${expected_version_stdout}'."
     fi
 
     echo "  ✅ ran 'python --version' using the interpreter we just compiled. It" \
-        "returned '$version_stdout' as expected."
+        "returned '${version_stdout}' as expected."
 }
 
 function compile_interpreter() {
@@ -350,7 +352,7 @@ function compile_interpreter() {
     # longer compilation. As builds are cached, this cost is only paid once per
     # CPython version.
     local configure_args=(--enable-optimizations --with-lto)
-    if [[ "$OSTYPE" == "darwin"* ]]; then
+    if [[ "${OSTYPE}" == "darwin"* ]]; then
         # On macOS, OpenSSL is in a non-standard location when installed
         # with brew. We ask for 'openssl@3' explicitly, because the unversioned
         # 'openssl' formula can still resolve to an old keg such as
@@ -374,12 +376,12 @@ function compile_interpreter() {
         export CFLAGS="-I${brew_xz_prefix}/include${CFLAGS:+ ${CFLAGS}}"
     fi
 
-    echo "  ℹ️  No previous build of CPython $standalone_version was found in the" \
+    echo "  ℹ️  No previous build of CPython ${standalone_version} was found in the" \
         "cache, so we are going to download its source code from 'python.org' and" \
         "compile it."
 
     local python_org_url="https://www.python.org"
-    if ! curl -sI --output /dev/null --fail "$python_org_url"; then
+    if ! curl -sI --output /dev/null --fail "${python_org_url}"; then
         error_out "Could not reach 'python.org', do you have Internet access?"
     fi
 
@@ -387,43 +389,43 @@ function compile_interpreter() {
     local ftp_base_url="${python_org_url}/ftp/python"
     local ftp_version_path="${standalone_version}/Python-${standalone_version}.tgz"
     local python_source_url="${ftp_base_url}/${ftp_version_path}"
-    if ! curl -sI --output /dev/null --fail "$python_source_url"; then
-        error_out "Python version '$standalone_version' that you are" \
+    if ! curl -sI --output /dev/null --fail "${python_source_url}"; then
+        error_out "Python version '${standalone_version}' that you are" \
             "trying to install cannot be found on 'python.org' at" \
-            "this address: $python_source_url. Did you make a typo?"
+            "this address: ${python_source_url}. Did you make a typo?"
     fi
 
     echo "➖ Downloading Python interpreter source code from" \
-        "'$python_source_url'..."
-    if ! curl -s "$python_source_url" | \
-            tar -xz -C "$cache_source_dir" --strip-components=1; then
+        "'${python_source_url}'..."
+    if ! curl -s "${python_source_url}" | \
+            tar -xz -C "${cache_source_dir}" --strip-components=1; then
         error_out "Could not download Python interpreter source code" \
-            "tarball '$python_source_url' to temporary" \
-            "directory '$cache_source_dir'."
+            "tarball '${python_source_url}' to temporary" \
+            "directory '${cache_source_dir}'."
     fi
 
-    echo "  ✅ downloaded Python interpreter to '$cache_source_dir'."
+    echo "  ✅ downloaded Python interpreter to '${cache_source_dir}'."
     # Check whether the Python interpreter source directory exists and enter it
-    if [[ ! -d "$cache_source_dir" ]]; then
+    if [[ ! -d "${cache_source_dir}" ]]; then
         error_out "Could not find Python interpreter source" \
-            "directory: $cache_source_dir"
+            "directory: ${cache_source_dir}"
     fi
 
     echo "➖ Running './configure' in Python interpreter source code directory" \
-        "'$cache_source_dir'..."
-    local start_configure_date="$SECONDS"
+        "'${cache_source_dir}'..."
+    local start_configure_date="${SECONDS}"
     local configure_output
-    if ! configure_output="$(pushd "$cache_source_dir" && \
+    if ! configure_output="$(pushd "${cache_source_dir}" && \
             ./configure "${configure_args[@]}" 2>&1 &&
             popd)"; then
         echo "[ERROR] Detailed logs for '.configure':"
-        echo "$configure_output"
+        echo "${configure_output}"
         echo
         print_python_deps
         error_out "Could not run 'configure' for Python interpreter source" \
-            "at '$cache_source_dir'."
+            "at '${cache_source_dir}'."
     fi
-    local end_configure_date="$SECONDS"
+    local end_configure_date="${SECONDS}"
     local configure_duration=$((end_configure_date - start_configure_date))
     echo "  ✅ ran './configure' in ${configure_duration}s, ready to" \
         "compile interpreter."
@@ -438,38 +440,38 @@ function compile_interpreter() {
     echo "➖ Compiling Python interpreter with 'make -j${job_count}'. As the" \
         "interpreter is built with profile-guided and link-time optimizations," \
         "this takes a while..."
-    local start_compile_date="$SECONDS"
+    local start_compile_date="${SECONDS}"
     local make_output
-    if ! make_output="$(make -C "$cache_source_dir" -j"$job_count" 2>&1)"; then
+    if ! make_output="$(make -C "${cache_source_dir}" -j"${job_count}" 2>&1)"; then
         echo "[ERROR] Detailed logs for 'make -j${job_count}':"
-        echo "$make_output"
+        echo "${make_output}"
         error_out "Could not compile Python interpreter" \
-            "with 'make -j${job_count}' at '$cache_source_dir'"
+            "with 'make -j${job_count}' at '${cache_source_dir}'"
     fi
-    local end_compile_date="$SECONDS"
+    local end_compile_date="${SECONDS}"
     local compile_duration=$((end_compile_date - start_compile_date))
     echo "  ✅ compiled Python interpreter in ${compile_duration}s."
 
     echo "➖ Checking that the Python interpreter was compiled with OpenSSL..."
     local cache_dir_python_bin="${cache_source_dir}/python"
-    if [[ "$OSTYPE" = "darwin"* ]]; then
+    if [[ "${OSTYPE}" = "darwin"* ]]; then
         # On macOS, the Python executable is created with a '.exe' suffix. This is
         # because the default file system on macOS is case insensitive and the
         # executable would therefore be confused with the 'Python' directory.
         cache_dir_python_bin="${cache_source_dir}/python.exe"
     fi
 
-    if [[ ! -f "$cache_dir_python_bin" ]]; then
+    if [[ ! -f "${cache_dir_python_bin}" ]]; then
         error_out "Could not find Python binary at location '${cache_dir_python_bin}'" \
             "in source directory after compilation."
     fi
 
     local python_ssl_stdout
     if ! python_ssl_stdout="$( \
-            "$cache_dir_python_bin" -c "import ssl; print(ssl.OPENSSL_VERSION)" \
+            "${cache_dir_python_bin}" -c "import ssl; print(ssl.OPENSSL_VERSION)" \
         )"; then
         echo "[ERROR] Detailed logs for import of 'ssl' package in Python:"
-        echo "$python_ssl_stdout"
+        echo "${python_ssl_stdout}"
         error_out "Could not import 'ssl' with the Python interpreter that was built" \
             "at ${cache_dir_python_bin}. Please check your OpenSSL installation."
     fi
@@ -478,7 +480,7 @@ function compile_interpreter() {
     echo "This file indicates that the CPython interpreter has been fully built in" \
         "this directory. We use this to know whether 'make install' can be run." \
         "without having to re-compile." \
-        > "$ready_file"
+        > "${ready_file}"
 }
 
 function install_interpreter() {
@@ -486,16 +488,16 @@ function install_interpreter() {
     local interpreter_dir="$2"
     local cache_source_dir="$3"
 
-    echo "➖ Installing Python interpreter to '$interpreter_rel_dir'..."
-    local start_install_date="$SECONDS"
+    echo "➖ Installing Python interpreter to '${interpreter_rel_dir}'..."
+    local start_install_date="${SECONDS}"
     local make_install_output
-    if ! make_install_output="$(DESTDIR="$interpreter_dir" \
-            make -C "$cache_source_dir" install 2>&1)"; then
+    if ! make_install_output="$(DESTDIR="${interpreter_dir}" \
+            make -C "${cache_source_dir}" install 2>&1)"; then
         echo "[ERROR] Detailed logs for 'make install':"
-        echo "$make_install_output"
-        error_out "Could not run 'make install' in '$cache_source_dir'."
+        echo "${make_install_output}"
+        error_out "Could not run 'make install' in '${cache_source_dir}'."
     fi
-    local end_install_date="$SECONDS"
+    local end_install_date="${SECONDS}"
     local install_duration=$((end_install_date - start_install_date))
     echo "  ✅ installed Python interpreter in ${install_duration}s."
 }
@@ -503,7 +505,7 @@ function install_interpreter() {
 function skip_compile_interpreter() {
     local standalone_version="$1"
     local cache_source_dir="$2"
-    echo "  ✅ Found a previous build of CPython $standalone_version in the cache," \
+    echo "  ✅ Found a previous build of CPython ${standalone_version} in the cache," \
         "so skipping compilation"
     echo "     and moving directly to installation. If you wish to remove the cache,"
     echo "     you can run this command:"
@@ -514,26 +516,26 @@ function install_venv() {
     local venv_rel_dir="$1"
     local standalone_rel_bin="$2"
 
-    echo "➖ Creating a Python venv at '$venv_rel_dir' using the interpreter we built..."
-    if ! "$standalone_rel_bin" -m venv "$venv_rel_dir"; then
-        error_out "Could not create venv at '$venv_rel_dir'."
+    echo "➖ Creating a Python venv at '${venv_rel_dir}' using the interpreter we built..."
+    if ! "${standalone_rel_bin}" -m venv "${venv_rel_dir}"; then
+        error_out "Could not create venv at '${venv_rel_dir}'."
     fi
     echo "  ✅ created Python venv"
 
-    local venv_pip="$venv_rel_dir/bin/pip"
-    if [[ ! -f "$venv_pip" ]]; then
-        error_out "Could not find 'pip' in venv at: $venv_pip"
+    local venv_pip="${venv_rel_dir}/bin/pip"
+    if [[ ! -f "${venv_pip}" ]]; then
+        error_out "Could not find 'pip' in venv at: ${venv_pip}"
     fi
 
-    echo "➖ Upgrading Pip and setuptools inside venv using '$venv_pip'..."
+    echo "➖ Upgrading Pip and setuptools inside venv using '${venv_pip}'..."
     # Upgrading pip and setuptools can be done at venv creation using the
     # '--upgrade-deps' option, but this is only available from Python 3.9 so we
     # upgrade manually.
     local pip_upgrade_output
-    if ! pip_upgrade_output="$("$venv_pip" install --upgrade pip setuptools 2>&1)"; then
-        echo "$pip_upgrade_output"
+    if ! pip_upgrade_output="$("${venv_pip}" install --upgrade pip setuptools 2>&1)"; then
+        echo "${pip_upgrade_output}"
         echo
-        error_out "Could not upgrade venv Pip at '$venv_pip'."
+        error_out "Could not upgrade venv Pip at '${venv_pip}'."
     fi
     echo "  ✅ upgraded Pip inside venv"
 
@@ -542,11 +544,11 @@ function install_venv() {
         "inside venv..."
     local complimentary_packages_output
     if ! complimentary_packages_output="$( \
-            "$venv_pip" install "${complimentary_packages[@]}" 2>&1)"; then
-        echo "$complimentary_packages_output"
+            "${venv_pip}" install "${complimentary_packages[@]}" 2>&1)"; then
+        echo "${complimentary_packages_output}"
         echo
         error_out "Could not install all complimentary packages inside" \
-            "venv using venv Pip '$venv_pip'."
+            "venv using venv Pip '${venv_pip}'."
     fi
     echo "  ✅ installed complimentary packages inside venv"
 }
@@ -557,13 +559,13 @@ function print_install_success() {
     local venv_rel_dir="$3"
 
     local standalone_dir_size
-    if ! standalone_dir_size="$(du -sh "$standalone_dirname" | cut -f1)"; then
-        error_out "Could not extract size of standalone directory '$standalone_dirname'."
+    if ! standalone_dir_size="$(du -sh "${standalone_dirname}" | cut -f1)"; then
+        error_out "Could not extract size of standalone directory '${standalone_dirname}'."
     fi
     echo "✅🐍 The Python standalone environment has been installed successfully in"
-    echo "'$standalone_dirname'! (💽 $standalone_dir_size)"
-    echo "You can find the interpreter in '$interpreter_rel_dir'"
-    echo "and the venv in '$venv_rel_dir'."
+    echo "'${standalone_dirname}'! (💽 ${standalone_dir_size})"
+    echo "You can find the interpreter in '${interpreter_rel_dir}'"
+    echo "and the venv in '${venv_rel_dir}'."
     echo
 
     if [[ -f ".gitignore" ]]; then
@@ -592,13 +594,13 @@ with the following command:
       https://github.com/pwalch/lonesnake#automated-activation"
 }
 
-arg_standalone_version="$DEFAULT_CP_VERSION"
+arg_standalone_version="${DEFAULT_CP_VERSION}"
 while [[ "$#" -gt 0 ]]; do
     case "$1" in
         --py)
-            if [ -z "${2+x}" ]; then
+            if [[ -z "${2+x}" ]]; then
                 error_out "Please pass a version number, such as" \
-                    "'$DEFAULT_CP_VERSION'. Run '$PROG_NAME --help' for more" \
+                    "'${DEFAULT_CP_VERSION}'. Run '${PROG_NAME} --help' for more" \
                     "details."
             fi
             arg_standalone_version="$2"
@@ -622,4 +624,4 @@ while [[ "$#" -gt 0 ]]; do
     shift
 done
 
-main "$arg_standalone_version"
+main "${arg_standalone_version}"
