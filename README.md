@@ -307,7 +307,11 @@ function pip () {
   fi
 
   local active_pip=""
-  if ! active_pip="$(whence -p pip)"; then
+  # 'which' only searches the PATH, so it reports the
+  # 'pip' binary rather than this function. The 'command'
+  # prefix is necessary in ZSH, whose 'which' builtin
+  # does report the function.
+  if ! active_pip="$(command which pip 2>/dev/null)"; then
     echo "[ERROR] There is no 'pip' command in PATH:" \
       "${PATH}"
     return 1
