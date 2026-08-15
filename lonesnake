@@ -220,8 +220,8 @@ function create_standalone_dir() {
     echo -e "${CLR_BOLD}CPYTHON INTERPRETER COMPILATION & INSTALLATION${CLR_END}"
     local interpreter_rel_dir="${STANDALONE_DIRNAME}/interpreter"
     local interpreter_dir="${PWD}/${STANDALONE_DIRNAME}/interpreter"
-    compile_and_install_cpython "$cache_source_dir" "$interpreter_rel_dir" \
-        "$interpreter_dir"
+    compile_and_install_cpython "$standalone_version" "$cache_source_dir" \
+        "$interpreter_rel_dir" "$interpreter_dir"
 
     local python_binary_name="python${cpython_major}.${cpython_minor}"
     local standalone_rel_bin="${interpreter_rel_dir}/usr/local/bin/${python_binary_name}"
@@ -290,9 +290,10 @@ function ensure_cache_dir() {
 }
 
 function compile_and_install_cpython() {
-    local cache_source_dir="$1"
-    local interpreter_rel_dir="$2"
-    local interpreter_dir="$3"
+    local standalone_version="$1"
+    local cache_source_dir="$2"
+    local interpreter_rel_dir="$3"
+    local interpreter_dir="$4"
 
     echo "➖ Looking for a previous build of CPython $standalone_version interpreter in"
     echo "the cache at '$cache_source_dir'..."
