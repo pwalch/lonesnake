@@ -302,8 +302,12 @@ function compile_and_install_cpython() {
     else
         # If the 'ready' file does not exist, it means a previous build was aborted
         # before completion, so the directory is not in a usable state and we must
-        # remove it.
-        rm -rf "${cache_source_dir:?}/*"
+        # remove it and start from scratch.
+        if ! rm -rf -- "${cache_source_dir:?}"; then
+            error_out "Could not remove the incomplete build of CPython" \
+                "$standalone_version at '$cache_source_dir'."
+        fi
+        ensure_cache_dir "$cache_source_dir" "$standalone_version"
 
         compile_interpreter "$standalone_version" "$ready_file" "$cache_source_dir"
     fi
