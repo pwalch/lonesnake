@@ -352,11 +352,14 @@ function compile_interpreter() {
     local configure_args=(--enable-optimizations --with-lto)
     if [[ "$OSTYPE" == "darwin"* ]]; then
         # On macOS, OpenSSL is in a non-standard location when installed
-        # with brew.
+        # with brew. We ask for 'openssl@3' explicitly, because the unversioned
+        # 'openssl' formula can still resolve to an old keg such as
+        # 'openssl@1.1'.
         local brew_openssl_prefix=""
-        if ! brew_openssl_prefix="$(brew --prefix openssl)"; then
+        if ! brew_openssl_prefix="$(brew --prefix openssl@3)"; then
             error_out "You are on macOS, but the OpenSSL path cannot be found" \
-                "with 'brew --prefix openssl'. Did you install 'openssl' with brew?"
+                "with 'brew --prefix openssl@3'. Did you install 'openssl@3'" \
+                "with brew?"
         fi
         configure_args+=("--with-openssl=${brew_openssl_prefix}")
 
