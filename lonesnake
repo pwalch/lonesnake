@@ -344,7 +344,7 @@ function compile_interpreter() {
     local ready_file="$2"
     local cache_source_dir="$3"
 
-    local with_openssl_str=""
+    local configure_args=()
     if [[ "$OSTYPE" == "darwin"* ]]; then
         # On macOS, OpenSSL is in a non-standard location when installed
         # with brew.
@@ -353,7 +353,7 @@ function compile_interpreter() {
             error_out "You are on macOS, but the OpenSSL path cannot be found" \
                 "with 'brew --prefix openssl'. Did you install 'openssl' with brew?"
         fi
-        with_openssl_str="--with-openssl=${brew_openssl_prefix}"
+        configure_args+=("--with-openssl=${brew_openssl_prefix}")
 
         # On macOS, LZMA lib is in a non-standard location when installed
         # with brew.
@@ -405,8 +405,10 @@ function compile_interpreter() {
         "'$cache_source_dir'..."
     local start_configure_date="$SECONDS"
     local configure_output
+    # The '[@]+' guard keeps the expansion of an empty array from tripping
+    # 'set -u' on the Bash 3.2 that ships with macOS.
     if ! configure_output="$(pushd "$cache_source_dir" && \
-            ./configure "$with_openssl_str" 2>&1 &&
+            ./configure ${configure_args[@]+"${configure_args[@]}"} 2>&1 &&
             popd)"; then
         echo "[ERROR] Detailed logs for '.configure':"
         echo "$configure_output"
