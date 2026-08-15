@@ -344,7 +344,11 @@ function compile_interpreter() {
     local ready_file="$2"
     local cache_source_dir="$3"
 
-    local configure_args=()
+    # Build an optimized interpreter: profile-guided optimization and link-time
+    # optimization make it noticeably faster at run time, at the cost of a
+    # longer compilation. As builds are cached, this cost is only paid once per
+    # CPython version.
+    local configure_args=(--enable-optimizations --with-lto)
     if [[ "$OSTYPE" == "darwin"* ]]; then
         # On macOS, OpenSSL is in a non-standard location when installed
         # with brew.
@@ -405,10 +409,8 @@ function compile_interpreter() {
         "'$cache_source_dir'..."
     local start_configure_date="$SECONDS"
     local configure_output
-    # The '[@]+' guard keeps the expansion of an empty array from tripping
-    # 'set -u' on the Bash 3.2 that ships with macOS.
     if ! configure_output="$(pushd "$cache_source_dir" && \
-            ./configure ${configure_args[@]+"${configure_args[@]}"} 2>&1 &&
+            ./configure "${configure_args[@]}" 2>&1 &&
             popd)"; then
         echo "[ERROR] Detailed logs for '.configure':"
         echo "$configure_output"
@@ -429,7 +431,9 @@ function compile_interpreter() {
     local job_count
     job_count="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)"
 
-    echo "➖ Compiling Python interpreter with 'make -j${job_count}'..."
+    echo "➖ Compiling Python interpreter with 'make -j${job_count}'. As the" \
+        "interpreter is built with profile-guided and link-time optimizations," \
+        "this takes a while..."
     local start_compile_date="$SECONDS"
     local make_output
     if ! make_output="$(make -C "$cache_source_dir" -j"$job_count" 2>&1)"; then

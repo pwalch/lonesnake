@@ -388,6 +388,7 @@ To construct the `.lonesnake` directory, `lonesnake` follows the standard CPytho
 - before CPython build
   - check if there is Internet access to python.org, otherwise you cannot download anything
 - during CPython build
+   - build with profile-guided optimization and link-time optimization, so the resulting interpreter is as fast as possible. This makes the build slower, but it only happens once per CPython version thanks to the cache
    - error out if Python could not be compiled with OpenSSL, as it would make Pip unusable
    - on macOS, use Brew's OpenSSL and LZMA libraries instead of system ones for consistency
 - after generating venv
