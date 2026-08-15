@@ -119,16 +119,6 @@ sudo pacman -S direnv
 lonesnake_dir="${PWD}/.lonesnake"
 PATH_add "${lonesnake_dir}/venv/bin"
 export VIRTUAL_ENV="${lonesnake_dir}/venv"
-
-# Solve errors involving "Python.h not found" when building
-# Python extensions with a lonesnake environment.
-parent_include_dir="${lonesnake_dir}/interpreter/usr/local/include"
-if [[ -d "$parent_include_dir" ]]; then
-  include_dir_name=$(find "$parent_include_dir" \
-    -mindepth 1 -maxdepth 1 -type d -name "python3.*" \
-    -exec basename {} \;)
-  path_add CPATH "${parent_include_dir}/${include_dir_name}"
-fi
 ```
 
 - `direnv allow`
@@ -154,16 +144,6 @@ cat << EOM
 lonesnake_dir="\${PWD}/.lonesnake"
 PATH_add "\${lonesnake_dir}/venv/bin"
 export VIRTUAL_ENV="\${lonesnake_dir}/venv"
-
-# Solve errors involving "Python.h not found" when building
-# Python extensions with a lonesnake environment.
-parent_include_dir="\${lonesnake_dir}/interpreter/usr/local/include"
-if [[ -d "\$parent_include_dir" ]]; then
-  include_dir_name=\$(find "\$parent_include_dir" \
-    -mindepth 1 -maxdepth 1 -type d -name "python3.*" \
-    -exec basename {} \;)
-  path_add CPATH "\${parent_include_dir}/\${include_dir_name}"
-fi
 EOM
 }
 ```
@@ -380,10 +360,12 @@ mkdir -p ~/.local/bin && \
 
 This `.lonesnake` directory includes a Python interpreter built from [source](https://www.python.org/downloads/source/), as well as a [venv](https://docs.python.org/3/library/venv.html):
 
-- `interpreter` directory includes `usr/local/bin`, `usr/local/include`, etc...
+- `interpreter` directory includes `bin`, `include`, `lib`, etc... It is a regular CPython installation, so `sysconfig`, `python3-config` and `pkg-config` all report paths inside your project. This is what makes it possible to build C extensions without pointing your compiler at the headers yourself.
 - `venv` directory includes `bin`, `include`, `pyvenv.cfg` etc... It is created by the interpreter above.
 
 Behind the scenes, `lonesnake` takes advantage of cache directories for the CPython source code and build files, located at `~/.cache/lonesnake/X.Y.Z/` where `X.Y.Z` is the Python version (e.g. `3.13.0`). Cache directories enable us to skip the compilation step when CPython was already compiled for the requested version.
+
+The interpreter is also installed once in the cache, in `~/.cache/lonesnake/X.Y.Z/install/`, and each project gets a copy of that installation. CPython bakes the installation path into the files it installs, so the copy step rewrites those paths to point at your project. Note that the environment is tied to its location: if you move or rename the project directory, generate the environment again rather than moving it.
 
 ## lonesnake environment construction
 
@@ -395,6 +377,8 @@ To construct the `.lonesnake` directory, `lonesnake` follows the standard CPytho
    - build with profile-guided optimization and link-time optimization, so the resulting interpreter is as fast as possible. This makes the build slower, but it only happens once per CPython version thanks to the cache
    - error out if Python could not be compiled with OpenSSL, as it would make Pip unusable
    - on macOS, use Brew's OpenSSL and LZMA libraries instead of system ones for consistency
+- when installing the interpreter in the project
+   - rewrite the installation paths that CPython baked into the files it installed, so that they point at your project rather than at the cache
 - after generating venv
   - upgrade Pip to latest version
   - install setuptools + wheel as they are pre-requisites for many other packages

@@ -101,16 +101,6 @@ lonesnake_dir="${PWD}/.lonesnake"
 PATH_add "${lonesnake_dir}/venv/bin"
 export VIRTUAL_ENV="${lonesnake_dir}/venv"
 
-# Solve errors involving "Python.h not found" when building
-# Python extensions with a lonesnake environment.
-parent_include_dir="${lonesnake_dir}/interpreter/usr/local/include"
-if [[ -d "$parent_include_dir" ]]; then
-  include_dir_name=$(find "$parent_include_dir" \
-    -mindepth 1 -maxdepth 1 -type d -name "python3.*" \
-    -exec basename {} \;)
-  path_add CPATH "${parent_include_dir}/${include_dir_name}"
-fi
-
 export POETRY_VIRTUALENVS_PATH="${PWD}/.lonesnake/poetry_virtualenvs"
 """.strip()
     + "\n"

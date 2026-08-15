@@ -226,7 +226,7 @@ function create_standalone_dir() {
         "${interpreter_rel_dir}" "${interpreter_dir}"
 
     local python_binary_name="python${cpython_major}.${cpython_minor}"
-    local standalone_rel_bin="${interpreter_rel_dir}/usr/local/bin/${python_binary_name}"
+    local standalone_rel_bin="${interpreter_rel_dir}/bin/${python_binary_name}"
     verify_interpreter "${standalone_version}" "${standalone_rel_bin}"
     echo
 
@@ -299,8 +299,14 @@ function compile_and_install_cpython() {
 
     echo "➖ Looking for a previous build of CPython ${standalone_version} interpreter in"
     echo "the cache at '${cache_source_dir}'..."
+    # Directory where the interpreter is installed once, before being copied to
+    # each project that requests this CPython version.
+    local cache_install_dir="${cache_source_dir}/install"
     local ready_file="${cache_source_dir}/ready"
-    if [[ -f "${ready_file}" ]]; then
+    # The installation directory is part of what makes a cache entry usable, so
+    # entries left by versions of lonesnake that did not install in the cache
+    # are rebuilt.
+    if [[ -f "${ready_file}" ]] && [[ -d "${cache_install_dir}" ]]; then
         skip_compile_interpreter "${standalone_version}" "${cache_source_dir}"
     else
         # If the 'ready' file does not exist, it means a previous build was aborted
@@ -312,11 +318,12 @@ function compile_and_install_cpython() {
         fi
         ensure_cache_dir "${cache_source_dir}" "${standalone_version}"
 
-        compile_interpreter "${standalone_version}" "${ready_file}" "${cache_source_dir}"
+        compile_interpreter "${standalone_version}" "${ready_file}" \
+            "${cache_source_dir}" "${cache_install_dir}"
     fi
 
     install_interpreter "${interpreter_rel_dir}" \
-        "${interpreter_dir}" "${cache_source_dir}"
+        "${interpreter_dir}" "${cache_install_dir}"
 }
 
 function verify_interpreter() {
@@ -346,12 +353,18 @@ function compile_interpreter() {
     local standalone_version="$1"
     local ready_file="$2"
     local cache_source_dir="$3"
+    local cache_install_dir="$4"
+
+    # The interpreter is installed in the cache rather than directly in the
+    # project, because the prefix has to be known when 'configure' runs. Each
+    # project then gets a copy of this installation.
+    local configure_args=("--prefix=${cache_install_dir}")
 
     # Build an optimized interpreter: profile-guided optimization and link-time
     # optimization make it noticeably faster at run time, at the cost of a
     # longer compilation. As builds are cached, this cost is only paid once per
     # CPython version.
-    local configure_args=(--enable-optimizations --with-lto)
+    configure_args+=(--enable-optimizations --with-lto)
     if [[ "${OSTYPE}" == "darwin"* ]]; then
         # On macOS, OpenSSL is in a non-standard location when installed
         # with brew. We ask for 'openssl@3' explicitly, because the unversioned
@@ -477,29 +490,92 @@ function compile_interpreter() {
     fi
     echo "  ✅ The Python interpreter's 'OPENSSL_VERSION' is: ${python_ssl_stdout}"
 
-    echo "This file indicates that the CPython interpreter has been fully built in" \
-        "this directory. We use this to know whether 'make install' can be run." \
-        "without having to re-compile." \
+    echo "➖ Installing the Python interpreter in the cache" \
+        "at '${cache_install_dir}'..."
+    local make_install_output
+    if ! make_install_output="$(make -C "${cache_source_dir}" install 2>&1)"; then
+        echo "[ERROR] Detailed logs for 'make install':"
+        echo "${make_install_output}"
+        error_out "Could not run 'make install' in '${cache_source_dir}'."
+    fi
+    echo "  ✅ installed the Python interpreter in the cache."
+
+    echo "This file indicates that the CPython interpreter has been fully built" \
+        "and installed in this directory. We use this to know whether the" \
+        "installation can be copied to a project without having to re-compile." \
         > "${ready_file}"
 }
 
 function install_interpreter() {
     local interpreter_rel_dir="$1"
     local interpreter_dir="$2"
-    local cache_source_dir="$3"
+    local cache_install_dir="$3"
 
     echo "➖ Installing Python interpreter to '${interpreter_rel_dir}'..."
     local start_install_date="${SECONDS}"
-    local make_install_output
-    if ! make_install_output="$(DESTDIR="${interpreter_dir}" \
-            make -C "${cache_source_dir}" install 2>&1)"; then
-        echo "[ERROR] Detailed logs for 'make install':"
-        echo "${make_install_output}"
-        error_out "Could not run 'make install' in '${cache_source_dir}'."
+
+    if ! mkdir -p "$(dirname "${interpreter_dir}")"; then
+        error_out "Could not create the directory that hosts the interpreter" \
+            "at '${interpreter_dir}'."
     fi
+
+    if ! cp -a "${cache_install_dir}" "${interpreter_dir}"; then
+        error_out "Could not copy the Python interpreter installed at" \
+            "'${cache_install_dir}' to '${interpreter_dir}'."
+    fi
+
+    relocate_interpreter "${cache_install_dir}" "${interpreter_dir}"
+
     local end_install_date="${SECONDS}"
     local install_duration=$((end_install_date - start_install_date))
     echo "  ✅ installed Python interpreter in ${install_duration}s."
+}
+
+function relocate_interpreter() {
+    local cache_install_dir="$1"
+    local interpreter_dir="$2"
+
+    # CPython bakes the prefix given to 'configure' into the files it installs:
+    # the shebang of the scripts of the 'bin' directory, the paths reported by
+    # 'sysconfig', the 'pkg-config' files, and so on. As the copy we just made
+    # lives somewhere else, we rewrite those paths, which is what
+    # 'python-build-standalone' does as well. Without this, tools that build C
+    # extensions would look for the headers and the libraries in the cache.
+    local escaped_cache_install_dir
+    escaped_cache_install_dir="$(escape_for_sed "${cache_install_dir}")"
+    local escaped_interpreter_dir
+    escaped_interpreter_dir="$(escape_for_sed "${interpreter_dir}")"
+
+    # Binary files are skipped: the interpreter computes its own prefix from
+    # the location of its executable at run time, so the copies of the prefix
+    # that they contain are not used to find the standard library.
+    # 'grep' returns 1 when no file matches, which is not an error here.
+    local prefix_files=""
+    prefix_files="$(grep -rl --binary-files=without-match \
+        -- "${cache_install_dir}" "${interpreter_dir}" || true)"
+
+    local prefix_file=""
+    while IFS= read -r prefix_file; do
+        if [[ -z "${prefix_file}" ]]; then
+            continue
+        fi
+
+        if ! sed -i.lonesnake-bak \
+                "s|${escaped_cache_install_dir}|${escaped_interpreter_dir}|g" \
+                "${prefix_file}"; then
+            error_out "Could not replace the path of the cached interpreter" \
+                "with '${interpreter_dir}' in the file '${prefix_file}'."
+        fi
+        rm -f "${prefix_file}.lonesnake-bak"
+    done <<< "${prefix_files}"
+}
+
+function escape_for_sed() {
+    local raw_string="$1"
+
+    # Protect the characters that 'sed' would interpret in the pattern and in
+    # the replacement of a 's|...|...|' expression.
+    printf '%s' "${raw_string}" | sed -e 's/[\\|&]/\\&/g'
 }
 
 function skip_compile_interpreter() {
