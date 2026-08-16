@@ -10,6 +10,22 @@ jobs:
       - uses: actions/checkout@v7
       - name: Check the Bash scripts with all the shellcheck rules enabled
         run: shellcheck -o all lonesnake helpers/lonesnake-kit
+  checksum-table:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
+      - name: Check that the advertised CPython versions can be installed
+        run: ./release.py check-sha256-table
+      # A stale SHA256SUMS would make the verification step of the
+      # installation instructions fail. Run './release.py overwrite-sha256sums'
+      # to refresh it.
+      - name: Check that SHA256SUMS matches the script
+        run: sha256sum -c SHA256SUMS
   build-and-test:
     runs-on: ubuntu-latest
     steps:

@@ -58,8 +58,12 @@ sudo pacman -S --needed curl base-devel openssl zlib xz
 ```bash
 mkdir -p ~/.local/bin && \
   curl -sL -o ~/.local/bin/lonesnake https://raw.githubusercontent.com/pwalch/lonesnake/1.13.0/lonesnake && \
+  curl -sL -o /tmp/lonesnake-SHA256SUMS https://raw.githubusercontent.com/pwalch/lonesnake/1.13.0/SHA256SUMS && \
+  (cd ~/.local/bin && sha256sum -c --ignore-missing /tmp/lonesnake-SHA256SUMS) && \
   chmod u+x ~/.local/bin/lonesnake
 ```
+
+The `sha256sum -c` step checks the script you just downloaded against the `SHA256SUMS` file published with each release. It should print `lonesnake: OK`, and the `chmod` does not run otherwise.
 
 - make sure you have `export PATH="$HOME/.local/bin:$PATH"` in your `.bashrc` (Bash) or `.zshrc` (ZSH), and open a new shell
 - check that the script is accessible with `lonesnake --help`
@@ -373,6 +377,8 @@ To construct the `.lonesnake` directory, `lonesnake` follows the standard CPytho
 
 - before CPython build
   - check if there is Internet access to python.org, otherwise you cannot download anything
+  - verify the SHA256 checksum of the source tarball against the table that is baked into the script, and refuse to extract or compile anything when it does not match. This table is generated at release time, and the checksum of every CPython release signed with [Sigstore](https://www.python.org/downloads/metadata/sigstore/) is verified against the signature of its release manager before being recorded
+  - refuse versions that are missing from that table, as their source code cannot be verified. When a CPython version is more recent than your copy of `lonesnake`, update `lonesnake` to install it
 - during CPython build
    - build with profile-guided optimization and link-time optimization, so the resulting interpreter is as fast as possible. This makes the build slower, but it only happens once per CPython version thanks to the cache
    - error out if Python could not be compiled with OpenSSL, as it would make Pip unusable

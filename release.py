@@ -2,17 +2,50 @@
 
 from argparse import ArgumentParser
 from dataclasses import dataclass
+import base64
+import hashlib
+import json
 import os
 import re
+import subprocess
+import sys
+import tempfile
 from textwrap import dedent
 
 import requests
 from bs4 import BeautifulSoup
 
 PYTHON_DOWNLOADS_URL = "https://www.python.org/downloads/"
+PYTHON_FTP_URL = "https://www.python.org/ftp/python"
 README_PATH = "README.md"
 LONESNAKE_SCRIPT_PATH = "lonesnake"
 LONESNAKE_KIT_SCRIPT_PATH = os.path.join("helpers", "lonesnake-kit")
+SHA256SUMS_PATH = "SHA256SUMS"
+
+SHA256_TABLE_BEGIN_MARKER = "# CPYTHON_SHA256_TABLE_BEGIN"
+SHA256_TABLE_END_MARKER = "# CPYTHON_SHA256_TABLE_END"
+
+# Sigstore identities of the CPython release managers. A source tarball is only
+# added to the checksum table when its Sigstore bundle was signed by one of
+# them, so that a tampered tarball served with its own bundle is rejected.
+# When a new release manager signs a release, CI fails and this set has to be
+# extended after checking who they are on 'python.org'.
+ACCEPTED_SIGNER_IDENTITIES = frozenset(
+    {
+        ("nad@python.org", "https://accounts.google.com"),
+        ("lukasz@python.org", "https://accounts.google.com"),
+        ("pablogsal@python.org", "https://accounts.google.com"),
+        ("thomas@python.org", "https://accounts.google.com"),
+        ("hugo@python.org", "https://github.com/login/oauth"),
+    }
+)
+
+# Fulcio certificate extension holding the OIDC issuer of the signer.
+FULCIO_ISSUER_OID = "1.3.6.1.4.1.57264.1.8"
+
+# CPython releases published before Sigstore was adopted have no bundle, so
+# their checksum can only be recorded as served by 'python.org' over TLS.
+FIRST_SIGSTORE_VERSION = (3, 11, 0)
 
 
 @dataclass(frozen=True, order=True)
@@ -54,6 +87,27 @@ def main() -> None:
         "overwrite-latest-patch-block",
         help="Overwrite the latest patch block in lonesnake script",
     )
+    subparsers.add_parser(
+        "overwrite-sha256-table",
+        help=(
+            "Add the source tarball checksum of every supported CPython "
+            "release that is missing from the table of the lonesnake script"
+        ),
+    )
+    subparsers.add_parser(
+        "overwrite-sha256sums",
+        help=(
+            "Overwrite the SHA256SUMS file with the checksum of the lonesnake "
+            "script, so that users can verify the script they download"
+        ),
+    )
+    subparsers.add_parser(
+        "check-sha256-table",
+        help=(
+            "Check that the lonesnake script can install every version it "
+            "advertises, in other words that its checksum table covers them"
+        ),
+    )
     overwrite_prog_version_parser = subparsers.add_parser(
         "overwrite-prog-version",
         help="Overwrite the PROG_VERSION in lonesnake and lonesnake-kit and README",
@@ -92,6 +146,12 @@ def main() -> None:
     elif args.command == "overwrite-latest-patch-block":
         pythondotorg_versions = collect_pythondotorg_versions()
         overwrite_latest_patch_block(LONESNAKE_SCRIPT_PATH, pythondotorg_versions)
+    elif args.command == "overwrite-sha256-table":
+        overwrite_sha256_table(LONESNAKE_SCRIPT_PATH)
+    elif args.command == "overwrite-sha256sums":
+        overwrite_sha256sums(SHA256SUMS_PATH, LONESNAKE_SCRIPT_PATH)
+    elif args.command == "check-sha256-table":
+        check_sha256_table(LONESNAKE_SCRIPT_PATH)
     elif args.command == "overwrite-prog-version":
         new_prog_version = parse_prog_version(args.prog_version)
         overwrite_scripts_prog_version(
@@ -251,6 +311,224 @@ def determine_required_cpython_patch_updates(
             )
 
     return required_updates
+
+
+def collect_all_pythondotorg_versions() -> list[SemanticVersion]:
+    downloads_html_response = requests.get(PYTHON_DOWNLOADS_URL)
+    downloads_html_response.raise_for_status()
+
+    return [
+        version
+        for version in extract_versions(downloads_html_response.text)
+        if version.major == 3 and version.minor >= 7
+    ]
+
+
+def read_sha256_table(lonesnake_script_path: str) -> dict[str, str]:
+    checksums: dict[str, str] = {}
+    with open(lonesnake_script_path) as lonesnake_script_file:
+        inside_table = False
+        for line in lonesnake_script_file:
+            stripped_line = line.strip()
+            if stripped_line == SHA256_TABLE_BEGIN_MARKER:
+                inside_table = True
+                continue
+            if stripped_line == SHA256_TABLE_END_MARKER:
+                break
+            if not inside_table:
+                continue
+
+            entry_match = re.match(r"^(\d+\.\d+\.\d+) ([0-9a-f]{64})$", stripped_line)
+            if entry_match:
+                checksums[entry_match.group(1)] = entry_match.group(2)
+
+    return checksums
+
+
+def write_sha256_table(lonesnake_script_path: str, checksums: dict[str, str]) -> None:
+    sorted_versions = sorted(checksums, key=lambda version: parse_prog_version(version))
+    table_lines = "\n".join(
+        f"{version} {checksums[version]}" for version in sorted_versions
+    )
+    table_block = (
+        f"{SHA256_TABLE_BEGIN_MARKER}\n"
+        f'readonly CPYTHON_SHA256_TABLE="\\\n'
+        f"{table_lines}\n"
+        f'"\n'
+        f"{SHA256_TABLE_END_MARKER}"
+    )
+
+    pattern = re.compile(
+        rf"{re.escape(SHA256_TABLE_BEGIN_MARKER)}.*?"
+        rf"{re.escape(SHA256_TABLE_END_MARKER)}",
+        re.DOTALL,
+    )
+    with open(lonesnake_script_path, "r+") as lonesnake_script_file:
+        lonesnake_script_content = lonesnake_script_file.read()
+        if not pattern.search(lonesnake_script_content):
+            raise RuntimeError(
+                f"Could not find the checksum table markers in "
+                f"'{lonesnake_script_path}'."
+            )
+        lonesnake_script_file.truncate(0)
+        lonesnake_script_file.seek(0)
+        lonesnake_script_file.write(
+            pattern.sub(lambda _: table_block, lonesnake_script_content, count=1)
+        )
+
+
+def overwrite_sha256_table(lonesnake_script_path: str) -> None:
+    checksums = read_sha256_table(lonesnake_script_path)
+    all_versions = collect_all_pythondotorg_versions()
+    missing_versions = [
+        version for version in all_versions if str(version) not in checksums
+    ]
+
+    if not missing_versions:
+        print(f"The checksum table already covers the {len(checksums)} releases.")
+        return
+
+    print(f"Computing the checksum of {len(missing_versions)} CPython releases...")
+    for version in missing_versions:
+        checksums[str(version)] = compute_verified_sha256(version)
+
+    write_sha256_table(lonesnake_script_path, checksums)
+    print(f"The checksum table now covers {len(checksums)} releases.")
+
+
+def compute_verified_sha256(version: SemanticVersion) -> str:
+    tarball_url = f"{PYTHON_FTP_URL}/{version}/Python-{version}.tgz"
+    with tempfile.TemporaryDirectory() as work_dir:
+        tarball_path = os.path.join(work_dir, f"Python-{version}.tgz")
+        download_file(tarball_url, tarball_path)
+
+        bundle_path = os.path.join(work_dir, f"Python-{version}.tgz.sigstore")
+        if (version.major, version.minor, version.patch) >= FIRST_SIGSTORE_VERSION:
+            download_file(f"{tarball_url}.sigstore", bundle_path)
+            verify_sigstore_bundle(tarball_path, bundle_path)
+            verification_note = "signature verified"
+        else:
+            # Sigstore did not exist yet for these releases, which are all
+            # end-of-life. Their checksum is recorded as served over TLS.
+            verification_note = "no signature published, TLS only"
+
+        sha256 = hashlib.sha256()
+        with open(tarball_path, "rb") as tarball_file:
+            for chunk in iter(lambda: tarball_file.read(1024 * 1024), b""):
+                sha256.update(chunk)
+
+    checksum = sha256.hexdigest()
+    print(f"  {version}: {checksum} ({verification_note})")
+    return checksum
+
+
+def download_file(url: str, destination_path: str) -> None:
+    with requests.get(url, stream=True) as response:
+        response.raise_for_status()
+        with open(destination_path, "wb") as destination_file:
+            for chunk in response.iter_content(chunk_size=1024 * 1024):
+                destination_file.write(chunk)
+
+
+def verify_sigstore_bundle(tarball_path: str, bundle_path: str) -> None:
+    identity, issuer = extract_bundle_signer(bundle_path)
+    if (identity, issuer) not in ACCEPTED_SIGNER_IDENTITIES:
+        raise RuntimeError(
+            f"The bundle '{bundle_path}' was signed by '{identity}' through "
+            f"'{issuer}', who is not a known CPython release manager. Check "
+            f"who signed this release on 'python.org' before adding them to "
+            f"ACCEPTED_SIGNER_IDENTITIES."
+        )
+
+    subprocess.run(
+        [
+            "sigstore",
+            "verify",
+            "identity",
+            "--bundle",
+            bundle_path,
+            "--cert-identity",
+            identity,
+            "--cert-oidc-issuer",
+            issuer,
+            tarball_path,
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+
+
+def extract_bundle_signer(bundle_path: str) -> tuple[str, str]:
+    # Imported here because only this command needs it. It comes with the
+    # 'sigstore' package.
+    from cryptography import x509
+
+    with open(bundle_path) as bundle_file:
+        bundle = json.load(bundle_file)
+
+    verification_material = bundle["verificationMaterial"]
+    if "certificate" in verification_material:
+        certificate_bytes = verification_material["certificate"]["rawBytes"]
+    else:
+        certificate_bytes = verification_material["x509CertificateChain"][
+            "certificates"
+        ][0]["rawBytes"]
+
+    certificate = x509.load_der_x509_certificate(base64.b64decode(certificate_bytes))
+    subject_alternative_name = certificate.extensions.get_extension_for_class(
+        x509.SubjectAlternativeName
+    ).value
+    identities = subject_alternative_name.get_values_for_type(x509.RFC822Name)
+    if not identities:
+        raise RuntimeError(f"No signer e-mail address in '{bundle_path}'.")
+
+    issuer = ""
+    for extension in certificate.extensions:
+        if extension.oid.dotted_string == FULCIO_ISSUER_OID:
+            # The value is a DER-encoded UTF8 string: a tag byte, a length
+            # byte, then the issuer itself.
+            issuer = extension.value.value[2:].decode("utf-8")
+
+    if not issuer:
+        raise RuntimeError(f"No OIDC issuer in '{bundle_path}'.")
+
+    return identities[0], issuer
+
+
+def overwrite_sha256sums(sha256sums_path: str, lonesnake_script_path: str) -> None:
+    # The checksum has to be computed once the script is final, in other words
+    # after its PROG_VERSION was bumped.
+    with open(lonesnake_script_path, "rb") as lonesnake_script_file:
+        checksum = hashlib.sha256(lonesnake_script_file.read()).hexdigest()
+
+    with open(sha256sums_path, "w") as sha256sums_file:
+        sha256sums_file.write(f"{checksum}  {lonesnake_script_path}\n")
+
+    print(f"{checksum}  {lonesnake_script_path}")
+
+
+def check_sha256_table(lonesnake_script_path: str) -> None:
+    checksums = read_sha256_table(lonesnake_script_path)
+    latest_patch_versions = collect_lonesnake_versions(lonesnake_script_path)
+
+    missing_versions = [
+        str(version)
+        for version in latest_patch_versions.values()
+        if str(version) not in checksums
+    ]
+    if missing_versions:
+        print(
+            "The following versions are advertised by the lonesnake script "
+            "but are missing from its checksum table, so it would refuse to "
+            f"install them: {', '.join(missing_versions)}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+
+    print(
+        f"The checksum table covers the {len(latest_patch_versions)} advertised "
+        f"versions, and {len(checksums)} releases in total."
+    )
 
 
 def overwrite_scripts_prog_version(

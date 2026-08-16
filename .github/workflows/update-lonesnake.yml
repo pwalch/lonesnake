@@ -51,23 +51,58 @@ jobs:
           fi
           echo "has_new_updates=${has_new_updates}" >> $GITHUB_OUTPUT
 
-      - name: Update patch block and prog version
+      - name: Update patch block
         if: steps.check_updates.outputs.has_new_updates == 1
+        run: ./release.py overwrite-latest-patch-block
+
+      # This runs even when no new patch version was released, because the
+      # table also has to catch up with the releases that are not in it yet.
+      # A release whose checksum cannot be verified against its Sigstore
+      # signature is not added, and fails this step.
+      - name: Add the missing CPython checksums to the table
         run: |
-          ./release.py overwrite-latest-patch-block
+          pip install sigstore
+          ./release.py overwrite-sha256-table
+          ./release.py check-sha256-table
+
+      - name: Determine whether the script changed
+        id: check_changes
+        run: |
+          has_changes=1
+          if [[ -z "$(git status --porcelain)" ]]; then
+            echo "Neither the patch versions nor the checksum table changed"
+            has_changes=0
+          fi
+          echo "has_changes=${has_changes}" >> $GITHUB_OUTPUT
+
+      # The checksum table gates which versions the script accepts to install,
+      # so a new release is published whenever it changes, and not only when a
+      # new CPython patch version comes out.
+      # The checksum of the script is computed last, as bumping its version
+      # changes its content.
+      - name: Update prog version and script checksum
+        if: steps.check_changes.outputs.has_changes == 1
+        run: |
           ./release.py overwrite-prog-version ${{ steps.version_definitions.outputs.next_prog_version }}
+          ./release.py overwrite-sha256sums
 
       - name: Commit and push changes
-        if: steps.check_updates.outputs.has_new_updates == 1
+        if: steps.check_changes.outputs.has_changes == 1
         run: |
           git config user.name "GitHub Actions Bot"
           git config user.email "actions@github.com"
-          git add README.md lonesnake helpers/lonesnake-kit
-          git commit -m "Update lonesnake from ${{ steps.version_definitions.outputs.current_prog_version }} to ${{ steps.version_definitions.outputs.next_prog_version }} with new CPython patch versions"
+
+          commit_subject="Update lonesnake from ${{ steps.version_definitions.outputs.current_prog_version }} to ${{ steps.version_definitions.outputs.next_prog_version }} with new CPython source checksums"
+          if [[ "${{ steps.check_updates.outputs.has_new_updates }}" == "1" ]]; then
+            commit_subject="Update lonesnake from ${{ steps.version_definitions.outputs.current_prog_version }} to ${{ steps.version_definitions.outputs.next_prog_version }} with new CPython patch versions"
+          fi
+
+          git add README.md lonesnake helpers/lonesnake-kit SHA256SUMS
+          git commit -m "${commit_subject}"
           git push origin main
 
       - name: Create GitHub Release
-        if: steps.check_updates.outputs.has_new_updates == 1
+        if: steps.check_changes.outputs.has_changes == 1
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
