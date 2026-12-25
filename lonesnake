@@ -358,6 +358,11 @@ function compile_and_install_cpython() {
     # each project that requests this CPython version.
     local cache_install_dir="${cache_source_dir}/install"
     local ready_file="${cache_source_dir}/ready"
+
+    # A directory without a 'ready' file is considered as an aborted build and
+    # removed below, so we must be sure that nobody else is building in it.
+    lock_cache_dir "${cache_source_dir}.lock" "${standalone_version}"
+
     # The installation directory is part of what makes a cache entry usable, so
     # entries left by versions of lonesnake that did not install in the cache
     # are rebuilt.
@@ -379,6 +384,46 @@ function compile_and_install_cpython() {
 
     install_interpreter "${interpreter_rel_dir}" \
         "${interpreter_dir}" "${cache_install_dir}"
+
+    # Release the lock
+    exec 9>&-
+}
+
+function lock_cache_dir() {
+    local lock_file="$1"
+    local standalone_version="$2"
+
+    # The lock is attached to file descriptor 9, so the kernel releases it once
+    # this process and the build commands it started have ended, even if they are
+    # killed. There is no stale lock to clean.
+    exec 9> "${lock_file}"
+
+    local try_lock_command=(flock -n 9)
+    local wait_lock_command=(flock 9)
+    if ! command -v flock > /dev/null; then
+        if ! command -v perl > /dev/null; then
+            echo "⚠️  Neither 'flock' nor 'perl' was found, so do not run" \
+                "${PROG_NAME} for CPython ${standalone_version} in another shell" \
+                "until this is done."
+            return
+        fi
+
+        # macOS does not have 'flock', but it has Perl, which can make the same
+        # system call on the file descriptor it inherits from us.
+        local perl_lock='use Fcntl ":flock"; open(LOCK, ">&=9") or exit 1;'
+        try_lock_command=(perl -e "${perl_lock} flock(LOCK, LOCK_EX | LOCK_NB) or exit 1;")
+        wait_lock_command=(perl -e "${perl_lock} flock(LOCK, LOCK_EX) or exit 1;")
+    fi
+
+    if "${try_lock_command[@]}"; then
+        return
+    fi
+
+    echo "⏳ Another ${PROG_NAME} process is using the cache of CPython" \
+        "${standalone_version}, waiting for it to finish..."
+    if ! "${wait_lock_command[@]}"; then
+        error_out "Could not lock the cache with '${lock_file}'."
+    fi
 }
 
 function verify_interpreter() {
