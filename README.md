@@ -57,13 +57,15 @@ sudo pacman -S --needed curl base-devel openssl zlib xz
 
 ```bash
 mkdir -p ~/.local/bin && \
-  curl -sL -o ~/.local/bin/lonesnake https://raw.githubusercontent.com/pwalch/lonesnake/1.13.0/lonesnake && \
-  curl -sL -o /tmp/lonesnake-SHA256SUMS https://raw.githubusercontent.com/pwalch/lonesnake/1.13.0/SHA256SUMS && \
-  (cd ~/.local/bin && sha256sum -c --ignore-missing /tmp/lonesnake-SHA256SUMS) && \
-  chmod u+x ~/.local/bin/lonesnake
+  lonesnake_tmp="$(mktemp -d)" && \
+  curl -fsSL -o "${lonesnake_tmp}/lonesnake" https://raw.githubusercontent.com/pwalch/lonesnake/1.13.0/lonesnake && \
+  curl -fsSL -o "${lonesnake_tmp}/SHA256SUMS" https://raw.githubusercontent.com/pwalch/lonesnake/1.13.0/SHA256SUMS && \
+  (cd "${lonesnake_tmp}" && sha256sum -c --strict SHA256SUMS) && \
+  chmod u+x "${lonesnake_tmp}/lonesnake" && \
+  mv "${lonesnake_tmp}/lonesnake" ~/.local/bin/lonesnake
 ```
 
-The `sha256sum -c` step checks the script you just downloaded against the `SHA256SUMS` file published with each release. It should print `lonesnake: OK`, and the `chmod` does not run otherwise.
+The script is downloaded to a temporary directory and checked against the `SHA256SUMS` file published with each release. It should print `lonesnake: OK`. Otherwise, nothing is installed and any version you already have is left untouched. If your version of macOS does not have `sha256sum`, use `shasum -a 256` instead.
 
 - make sure you have `export PATH="$HOME/.local/bin:$PATH"` in your `.bashrc` (Bash) or `.zshrc` (ZSH), and open a new shell
 - check that the script is accessible with `lonesnake --help`
