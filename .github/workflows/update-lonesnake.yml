@@ -38,6 +38,18 @@ jobs:
           echo "Next version will be: $next_prog_version"
           echo "next_prog_version=$next_prog_version" >> $GITHUB_OUTPUT
 
+      # This runs even when no new patch version was released, because the
+      # table also has to catch up with the releases that are not in it yet.
+      # A release whose checksum cannot be verified against its Sigstore
+      # signature is not added. This must not hold back the other releases, so
+      # the failure is only reported at the end of the job.
+      - name: Add the missing CPython checksums to the table
+        id: update_table
+        continue-on-error: true
+        run: |
+          pip install sigstore
+          ./release.py overwrite-sha256-table
+
       - name: Check for updates
         id: check_updates
         run: |
@@ -55,15 +67,8 @@ jobs:
         if: steps.check_updates.outputs.has_new_updates == 1
         run: ./release.py overwrite-latest-patch-block
 
-      # This runs even when no new patch version was released, because the
-      # table also has to catch up with the releases that are not in it yet.
-      # A release whose checksum cannot be verified against its Sigstore
-      # signature is not added, and fails this step.
-      - name: Add the missing CPython checksums to the table
-        run: |
-          pip install sigstore
-          ./release.py overwrite-sha256-table
-          ./release.py check-sha256-table
+      - name: Check that the advertised CPython versions can be installed
+        run: ./release.py check-sha256-table
 
       - name: Determine whether the script changed
         id: check_changes
@@ -109,3 +114,10 @@ jobs:
           gh release create "${{ steps.version_definitions.outputs.next_prog_version }}" \
             --title "${{ steps.version_definitions.outputs.next_prog_version }}" \
             --generate-notes
+
+      - name: Report the CPython releases that could not be verified
+        if: steps.update_table.outcome == 'failure'
+        run: |
+          echo "Some CPython releases were not added to the checksum table, see" \
+            "the logs of the step that updates it."
+          exit 1

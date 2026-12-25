@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from textwrap import dedent
 
 import requests
@@ -17,6 +18,8 @@ from bs4 import BeautifulSoup
 
 PYTHON_DOWNLOADS_URL = "https://www.python.org/downloads/"
 PYTHON_FTP_URL = "https://www.python.org/ftp/python"
+DOWNLOAD_ATTEMPTS = 3
+DOWNLOAD_TIMEOUT_SECONDS = 60
 README_PATH = "README.md"
 LONESNAKE_SCRIPT_PATH = "lonesnake"
 LONESNAKE_KIT_SCRIPT_PATH = os.path.join("helpers", "lonesnake-kit")
@@ -82,18 +85,24 @@ def main() -> None:
         "is-new-update-available",
         help=(
             "Check if new updates are available on python.org compared to "
-            "lonesnake script patch block"
+            "lonesnake script patch block. Only the releases that are in the "
+            "checksum table are considered"
         ),
     )
     subparsers.add_parser(
         "overwrite-latest-patch-block",
-        help="Overwrite the latest patch block in lonesnake script",
+        help=(
+            "Overwrite the latest patch block in lonesnake script, with the "
+            "latest releases that are in the checksum table"
+        ),
     )
     subparsers.add_parser(
         "overwrite-sha256-table",
         help=(
             "Add the source tarball checksum of every supported CPython "
-            "release that is missing from the table of the lonesnake script"
+            "release that is missing from the table of the lonesnake script. "
+            "Exits with an error if some of them could not be verified, after "
+            "having added all the others"
         ),
     )
     subparsers.add_parser(
@@ -130,7 +139,7 @@ def main() -> None:
             )
         )
     elif args.command == "is-new-update-available":
-        pythondotorg_versions = collect_pythondotorg_versions()
+        pythondotorg_versions = collect_installable_versions(LONESNAKE_SCRIPT_PATH)
         lonesnake_versions = collect_lonesnake_versions(LONESNAKE_SCRIPT_PATH)
         required_updates = determine_required_cpython_patch_updates(
             pythondotorg_versions, lonesnake_versions
@@ -146,7 +155,7 @@ def main() -> None:
         else:
             print("NO UPDATE AVAILABLE")
     elif args.command == "overwrite-latest-patch-block":
-        pythondotorg_versions = collect_pythondotorg_versions()
+        pythondotorg_versions = collect_installable_versions(LONESNAKE_SCRIPT_PATH)
         overwrite_latest_patch_block(LONESNAKE_SCRIPT_PATH, pythondotorg_versions)
     elif args.command == "overwrite-sha256-table":
         overwrite_sha256_table(LONESNAKE_SCRIPT_PATH)
@@ -215,15 +224,19 @@ def get_latest_patch_versions(
     return latest_versions
 
 
-def collect_pythondotorg_versions():
-    downloads_html_response = requests.get(PYTHON_DOWNLOADS_URL)
-    downloads_html_response.raise_for_status()
-
-    all_versions = extract_versions(downloads_html_response.text)
-    supported_versions = [
-        version for version in all_versions if version.major == 3 and version.minor >= 7
-    ]
-    return get_latest_patch_versions(supported_versions)
+def collect_installable_versions(
+    lonesnake_script_path: str,
+) -> dict[str, SemanticVersion]:
+    # The script refuses to install the releases that are not in its checksum
+    # table, so it must not advertise them as the latest patch.
+    checksums = read_sha256_table(lonesnake_script_path)
+    return get_latest_patch_versions(
+        [
+            version
+            for version in collect_all_pythondotorg_versions()
+            if str(version) in checksums
+        ]
+    )
 
 
 def find_prog_version(filepath: str) -> SemanticVersion:
@@ -316,7 +329,9 @@ def determine_required_cpython_patch_updates(
 
 
 def collect_all_pythondotorg_versions() -> list[SemanticVersion]:
-    downloads_html_response = requests.get(PYTHON_DOWNLOADS_URL)
+    downloads_html_response = requests.get(
+        PYTHON_DOWNLOADS_URL, timeout=DOWNLOAD_TIMEOUT_SECONDS
+    )
     downloads_html_response.raise_for_status()
 
     return [
@@ -391,11 +406,26 @@ def overwrite_sha256_table(lonesnake_script_path: str) -> None:
         return
 
     print(f"Computing the checksum of {len(missing_versions)} CPython releases...")
+    failed_versions = []
     for version in missing_versions:
-        checksums[str(version)] = compute_verified_sha256(version)
+        # A release that cannot be verified is left out of the table, but it
+        # must not prevent the other ones from being published.
+        try:
+            checksums[str(version)] = compute_verified_sha256(version)
+        except Exception as error:
+            print(f"  {version}: NOT ADDED, {error}", file=sys.stderr)
+            failed_versions.append(str(version))
+            continue
+        write_sha256_table(lonesnake_script_path, checksums)
 
-    write_sha256_table(lonesnake_script_path, checksums)
     print(f"The checksum table now covers {len(checksums)} releases.")
+    if failed_versions:
+        print(
+            "The following releases could not be verified, so they were not "
+            f"added to the checksum table: {', '.join(failed_versions)}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
 
 
 def compute_verified_sha256(version: SemanticVersion) -> str:
@@ -425,11 +455,20 @@ def compute_verified_sha256(version: SemanticVersion) -> str:
 
 
 def download_file(url: str, destination_path: str) -> None:
-    with requests.get(url, stream=True) as response:
-        response.raise_for_status()
-        with open(destination_path, "wb") as destination_file:
-            for chunk in response.iter_content(chunk_size=1024 * 1024):
-                destination_file.write(chunk)
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            with requests.get(
+                url, stream=True, timeout=DOWNLOAD_TIMEOUT_SECONDS
+            ) as response:
+                response.raise_for_status()
+                with open(destination_path, "wb") as destination_file:
+                    for chunk in response.iter_content(chunk_size=1024 * 1024):
+                        destination_file.write(chunk)
+            return
+        except requests.RequestException:
+            if attempt == DOWNLOAD_ATTEMPTS:
+                raise
+            time.sleep(2**attempt)
 
 
 def verify_sigstore_bundle(tarball_path: str, bundle_path: str) -> None:
