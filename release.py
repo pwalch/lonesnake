@@ -40,8 +40,10 @@ ACCEPTED_SIGNER_IDENTITIES = frozenset(
     }
 )
 
-# Fulcio certificate extension holding the OIDC issuer of the signer.
+# Fulcio certificate extensions holding the OIDC issuer of the signer. The
+# certificates of CPython 3.11.0 to 3.11.2 only have the legacy one.
 FULCIO_ISSUER_OID = "1.3.6.1.4.1.57264.1.8"
+FULCIO_LEGACY_ISSUER_OID = "1.3.6.1.4.1.57264.1.1"
 
 # CPython releases published before Sigstore was adopted have no bundle, so
 # their checksum can only be recorded as served by 'python.org' over TLS.
@@ -482,12 +484,19 @@ def extract_bundle_signer(bundle_path: str) -> tuple[str, str]:
     if not identities:
         raise RuntimeError(f"No signer e-mail address in '{bundle_path}'.")
 
+    raw_extensions = {
+        extension.oid.dotted_string: extension.value.value
+        for extension in certificate.extensions
+        if isinstance(extension.value, x509.UnrecognizedExtension)
+    }
     issuer = ""
-    for extension in certificate.extensions:
-        if extension.oid.dotted_string == FULCIO_ISSUER_OID:
-            # The value is a DER-encoded UTF8 string: a tag byte, a length
-            # byte, then the issuer itself.
-            issuer = extension.value.value[2:].decode("utf-8")
+    if FULCIO_ISSUER_OID in raw_extensions:
+        # The value is a DER-encoded UTF8 string: a tag byte, a length byte,
+        # then the issuer itself.
+        issuer = raw_extensions[FULCIO_ISSUER_OID][2:].decode("utf-8")
+    elif FULCIO_LEGACY_ISSUER_OID in raw_extensions:
+        # The value is the issuer itself, without any DER encoding.
+        issuer = raw_extensions[FULCIO_LEGACY_ISSUER_OID].decode("utf-8")
 
     if not issuer:
         raise RuntimeError(f"No OIDC issuer in '{bundle_path}'.")
