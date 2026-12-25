@@ -58,8 +58,8 @@ sudo pacman -S --needed curl base-devel openssl zlib xz
 ```bash
 mkdir -p ~/.local/bin && \
   lonesnake_tmp="$(mktemp -d)" && \
-  curl -fsSL -o "${lonesnake_tmp}/lonesnake" https://raw.githubusercontent.com/pwalch/lonesnake/1.13.0/lonesnake && \
-  curl -fsSL -o "${lonesnake_tmp}/SHA256SUMS" https://raw.githubusercontent.com/pwalch/lonesnake/1.13.0/SHA256SUMS && \
+  curl -fsSL -o "${lonesnake_tmp}/lonesnake" https://raw.githubusercontent.com/pwalch/lonesnake/1.14.0/lonesnake && \
+  curl -fsSL -o "${lonesnake_tmp}/SHA256SUMS" https://raw.githubusercontent.com/pwalch/lonesnake/1.14.0/SHA256SUMS && \
   (cd "${lonesnake_tmp}" && sha256sum -c --strict SHA256SUMS) && \
   chmod u+x "${lonesnake_tmp}/lonesnake" && \
   mv "${lonesnake_tmp}/lonesnake" ~/.local/bin/lonesnake
@@ -355,7 +355,7 @@ Before using `lonesnake-kit`, make sure to read the instructions for vanilla `lo
 
 ```bash
 mkdir -p ~/.local/bin && \
-  curl -sL -o ~/.local/bin/lonesnake-kit https://raw.githubusercontent.com/pwalch/lonesnake/1.13.0/helpers/lonesnake-kit && \
+  curl -sL -o ~/.local/bin/lonesnake-kit https://raw.githubusercontent.com/pwalch/lonesnake/1.14.0/helpers/lonesnake-kit && \
   chmod u+x ~/.local/bin/lonesnake-kit
 ```
 
