@@ -23,6 +23,7 @@ readonly LATEST_PATCH_CP311="18"
 readonly LATEST_PATCH_CP312="16"
 readonly LATEST_PATCH_CP313="18"
 readonly LATEST_PATCH_CP314="11"
+readonly LATEST_PATCH_CP315="3"
 
 # SHA256 checksums of the CPython source tarballs published on 'python.org'.
 # They are verified before compiling, so a version that is missing from this
@@ -145,7 +146,7 @@ ${CLR_BOLD}OPTIONS${CLR_END}
        latest released patch of this minor version will be used.
        Latest patches are the following:
          3.11.${LATEST_PATCH_CP311}, 3.12.${LATEST_PATCH_CP312},
-         3.13.${LATEST_PATCH_CP313}, 3.14.${LATEST_PATCH_CP314}.
+         3.13.${LATEST_PATCH_CP313}, 3.14.${LATEST_PATCH_CP314}, 3.15.${LATEST_PATCH_CP315}.
        You can find the list of all Python releases on this page:
        https://www.python.org/downloads/
        Only the versions whose source code checksum is known to this
@@ -283,6 +284,10 @@ function guess_cpython_patch_number() {
         ;;
         14)
            echo "${LATEST_PATCH_CP314}"
+           return
+        ;;
+        15)
+           echo "${LATEST_PATCH_CP315}"
            return
         ;;
         *)
