@@ -48,9 +48,9 @@ ACCEPTED_SIGNER_IDENTITIES = frozenset(
 FULCIO_ISSUER_OID = "1.3.6.1.4.1.57264.1.8"
 FULCIO_LEGACY_ISSUER_OID = "1.3.6.1.4.1.57264.1.1"
 
-# CPython releases published before Sigstore was adopted have no bundle, so
-# their checksum can only be recorded as served by 'python.org' over TLS.
-FIRST_SIGSTORE_VERSION = (3, 11, 0)
+# Oldest CPython minor version that lonesnake supports. All the releases since
+# 3.11.0 come with a Sigstore bundle, so all of them can be verified.
+MIN_CPYTHON_MINOR = 11
 
 
 @dataclass(frozen=True, order=True)
@@ -279,10 +279,6 @@ def overwrite_latest_patch_block(
     latest_patch_block = dedent(
         f"""
         # Latest patch version number for each supported Python minor version
-        readonly LATEST_PATCH_CP37="{pythondotorg_patch_versions['3.7'].patch}"
-        readonly LATEST_PATCH_CP38="{pythondotorg_patch_versions['3.8'].patch}"
-        readonly LATEST_PATCH_CP39="{pythondotorg_patch_versions['3.9'].patch}"
-        readonly LATEST_PATCH_CP310="{pythondotorg_patch_versions['3.10'].patch}"
         readonly LATEST_PATCH_CP311="{pythondotorg_patch_versions['3.11'].patch}"
         readonly LATEST_PATCH_CP312="{pythondotorg_patch_versions['3.12'].patch}"
         readonly LATEST_PATCH_CP313="{pythondotorg_patch_versions['3.13'].patch}"
@@ -337,7 +333,7 @@ def collect_all_pythondotorg_versions() -> list[SemanticVersion]:
     return [
         version
         for version in extract_versions(downloads_html_response.text)
-        if version.major == 3 and version.minor >= 7
+        if version.major == 3 and version.minor >= MIN_CPYTHON_MINOR
     ]
 
 
@@ -435,14 +431,8 @@ def compute_verified_sha256(version: SemanticVersion) -> str:
         download_file(tarball_url, tarball_path)
 
         bundle_path = os.path.join(work_dir, f"Python-{version}.tgz.sigstore")
-        if (version.major, version.minor, version.patch) >= FIRST_SIGSTORE_VERSION:
-            download_file(f"{tarball_url}.sigstore", bundle_path)
-            verify_sigstore_bundle(tarball_path, bundle_path)
-            verification_note = "signature verified"
-        else:
-            # Sigstore did not exist yet for these releases, which are all
-            # end-of-life. Their checksum is recorded as served over TLS.
-            verification_note = "no signature published, TLS only"
+        download_file(f"{tarball_url}.sigstore", bundle_path)
+        verify_sigstore_bundle(tarball_path, bundle_path)
 
         sha256 = hashlib.sha256()
         with open(tarball_path, "rb") as tarball_file:
@@ -450,7 +440,7 @@ def compute_verified_sha256(version: SemanticVersion) -> str:
                 sha256.update(chunk)
 
     checksum = sha256.hexdigest()
-    print(f"  {version}: {checksum} ({verification_note})")
+    print(f"  {version}: {checksum} (signature verified)")
     return checksum
 
 

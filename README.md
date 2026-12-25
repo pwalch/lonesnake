@@ -11,7 +11,7 @@ It enables you to generate isolated environments not only for projects, but also
 What are the limitations of `lonesnake`?
 
 - accepts only a single interpreter version per project and per global environment
-- supports CPython 3.7+ but not older CPython versions nor alternative interpreters like Pypy
+- supports CPython 3.11+ but not older CPython versions nor alternative interpreters like Pypy
 - runs on macOS and Linux, but not Windows
 - consumes more disk space than tools that store interpreters in a centralized location
 
@@ -379,7 +379,7 @@ To construct the `.lonesnake` directory, `lonesnake` follows the standard CPytho
 
 - before CPython build
   - check if there is Internet access to python.org, otherwise you cannot download anything
-  - verify the SHA256 checksum of the source tarball against the table that is baked into the script, and refuse to extract or compile anything when it does not match. This table is generated at release time, and the checksum of every CPython release signed with [Sigstore](https://www.python.org/downloads/metadata/sigstore/) is verified against the signature of its release manager before being recorded
+  - verify the SHA256 checksum of the source tarball against the table that is baked into the script, and refuse to extract or compile anything when it does not match. This table is generated at release time, and every CPython release is verified against the [Sigstore](https://www.python.org/downloads/metadata/sigstore/) signature of its release manager before its checksum is recorded
   - refuse versions that are missing from that table, as their source code cannot be verified. When a CPython version is more recent than your copy of `lonesnake`, update `lonesnake` to install it
 - during CPython build
    - build with profile-guided optimization and link-time optimization, so the resulting interpreter is as fast as possible. This makes the build slower, but it only happens once per CPython version thanks to the cache
