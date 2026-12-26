@@ -260,7 +260,8 @@ function configure_project() {
         read -rp "   Do you want to re-generate it? (y/n) " answer
         case "${answer}" in
             y|Y|yes|YES)
-                rm -rf "${STANDALONE_DIRNAME}"
+                # lonesnake replaces the environment itself, once the new one is
+                # ready. We answer its own confirmation prompt below.
             ;;
             n|N|no|NO)
                 echo "  ⏭️  keeping existing environment"
@@ -276,14 +277,14 @@ function configure_project() {
         echo "➖ generating .lonesnake"
         local lonesnake_error=""
         if [[ -n "${py_version}" ]]; then
-            if ! lonesnake_error="$(lonesnake --py "${py_version}" 2>&1 >/dev/null)"; then
+            if ! lonesnake_error="$(lonesnake --py "${py_version}" 2>&1 >/dev/null <<< "y")"; then
                 echo "${lonesnake_error}" >&2
                 error_out "Could not generate lonesnake environment for" \
                     "CPython version '${py_version}'. Please try calling" \
                     "lonesnake directly with 'lonesnake --py ${py_version}'."
             fi
         else
-            if ! lonesnake_error="$(lonesnake 2>&1 >/dev/null)"; then
+            if ! lonesnake_error="$(lonesnake 2>&1 >/dev/null <<< "y")"; then
                 echo "${lonesnake_error}" >&2
                 error_out "Could not generate lonesnake environment." \
                     "Please try calling lonesnake directly with" \

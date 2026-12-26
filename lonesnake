@@ -15,6 +15,9 @@ readonly PROG_NAME
 # to host the Python interpreter and the venv.
 readonly STANDALONE_DIRNAME=".lonesnake"
 
+# Where the existing environment is kept until its replacement is ready
+readonly PREVIOUS_STANDALONE_DIRNAME="${STANDALONE_DIRNAME}.previous"
+
 # Directory where the Python interpreter source code and build files will be stored.
 readonly CACHE_DIR="${HOME}/.cache/lonesnake"
 
@@ -311,7 +314,7 @@ function create_standalone_dir() {
     echo -e "as well as a venv based on this interpreter."
     echo
 
-    remove_standalone_dir "${STANDALONE_DIRNAME}"
+    confirm_standalone_dir_replacement
 
     local cache_source_dir="${CACHE_DIR}/${standalone_version}"
     ensure_cache_dir "${cache_source_dir}" "${standalone_version}"
@@ -331,6 +334,7 @@ function create_standalone_dir() {
     local venv_rel_dir="${STANDALONE_DIRNAME}/venv"
     install_venv "${venv_rel_dir}" "${standalone_rel_bin}"
 
+    remove_previous_standalone_dir
     echo
 
     echo -e "${CLR_BOLD}SUMMARY${CLR_END}"
@@ -340,23 +344,21 @@ function create_standalone_dir() {
     print_activation_instructions "${venv_rel_dir}"
 }
 
-function remove_standalone_dir() {
-    local standalone_dir_path="$1"
-
-    # If standalone directory does not exist, we don't need to delete it
-    if [[ ! -d "${standalone_dir_path}" ]]; then
+function confirm_standalone_dir_replacement() {
+    # If standalone directory does not exist, there is nothing to replace
+    if [[ ! -d "${STANDALONE_DIRNAME}" ]]; then
         return
     fi
 
     local answer="y"
-    echo "❓ An environment already exists at '${standalone_dir_path}'."
-    read -rp "   Do you want to remove it? (y/n) " answer
+    echo "❓ An environment already exists at '${STANDALONE_DIRNAME}'."
+    read -rp "   Do you want to replace it? (y/n) " answer
     case "${answer}" in
         y|Y|yes|YES)
             # If yes, we are continuing, in other cases we abort.
         ;;
         n|N|no|NO)
-            error_out "Cannot continue without removing existing environment." \
+            error_out "Cannot continue without replacing existing environment." \
                 "Aborting."
         ;;
         *)
@@ -364,13 +366,50 @@ function remove_standalone_dir() {
         ;;
     esac
 
-    echo "🗑️  Deleting old '${standalone_dir_path}' directory now so we can start with"
-    echo "   a clean state."
-    if ! rm -rf "${standalone_dir_path}"; then
-        error_out "Could not remove old environment directory at '${standalone_dir_path}'."
-    fi
-    echo "  ✅ deleted old environment directory"
+    echo "  ✅ it will be removed once the new environment is ready"
     echo
+}
+
+function set_aside_standalone_dir() {
+    if [[ ! -d "${STANDALONE_DIRNAME}" ]]; then
+        return
+    fi
+
+    if ! rm -rf "${PREVIOUS_STANDALONE_DIRNAME}"; then
+        error_out "Could not remove '${PREVIOUS_STANDALONE_DIRNAME}'."
+    fi
+
+    # An environment only works at its original location, so the new one cannot
+    # be prepared elsewhere. We move the existing one out of the way instead, and
+    # put it back if anything fails or if the user interrupts us.
+    if ! mv "${STANDALONE_DIRNAME}" "${PREVIOUS_STANDALONE_DIRNAME}"; then
+        error_out "Could not move '${STANDALONE_DIRNAME}' to" \
+            "'${PREVIOUS_STANDALONE_DIRNAME}'."
+    fi
+    trap restore_previous_standalone_dir EXIT
+}
+
+function restore_previous_standalone_dir() {
+    echo "↩️  Restoring the environment that you had at '${STANDALONE_DIRNAME}'..." >&2
+    if ! rm -rf "${STANDALONE_DIRNAME}" \
+            || ! mv "${PREVIOUS_STANDALONE_DIRNAME}" "${STANDALONE_DIRNAME}"; then
+        echo "[ERROR] Could not restore it. You can find it" \
+            "at '${PREVIOUS_STANDALONE_DIRNAME}'." >&2
+    fi
+}
+
+function remove_previous_standalone_dir() {
+    trap - EXIT
+    if [[ ! -d "${PREVIOUS_STANDALONE_DIRNAME}" ]]; then
+        return
+    fi
+
+    echo "🗑️  Removing the environment that was replaced..."
+    if ! rm -rf "${PREVIOUS_STANDALONE_DIRNAME}"; then
+        error_out "The new environment is ready, but the old one could not be" \
+            "removed from '${PREVIOUS_STANDALONE_DIRNAME}'."
+    fi
+    echo "  ✅ removed"
 }
 
 function ensure_cache_dir() {
@@ -424,6 +463,10 @@ function compile_and_install_cpython() {
         compile_interpreter "${standalone_version}" "${expected_sha256}" \
             "${ready_file}" "${cache_source_dir}" "${cache_install_dir}"
     fi
+
+    # CPython is available in the cache from now on, so this is the latest we can
+    # touch the existing environment.
+    set_aside_standalone_dir
 
     install_interpreter "${interpreter_rel_dir}" \
         "${interpreter_dir}" "${cache_install_dir}"
