@@ -523,8 +523,12 @@ function compile_and_install_cpython() {
         fi
         ensure_cache_dir "${cache_source_dir}" "${standalone_version}"
 
+        local cache_build_dir="${cache_source_dir}/build"
+        if ! mkdir -p "${cache_build_dir}"; then
+            error_out "Could not create build directory '${cache_build_dir}'."
+        fi
         compile_interpreter "${standalone_version}" "${expected_sha256}" \
-            "${ready_file}" "${cache_source_dir}" "${cache_install_dir}"
+            "${ready_file}" "${cache_build_dir}" "${cache_install_dir}"
     fi
 
     # CPython is available in the cache from now on, so this is the latest we can
@@ -756,6 +760,13 @@ function compile_interpreter() {
         error_out "Could not run 'make install' in '${cache_source_dir}'."
     fi
     echo "  ✅ installed the Python interpreter in the cache."
+
+    # Projects only get a copy of the installation, so the source code and the
+    # build files, which are larger than the installation, are not needed anymore.
+    # They are removed before the check below, as it must succeed without them.
+    if ! rm -rf "${cache_source_dir}"; then
+        error_out "Could not remove build directory '${cache_source_dir}'."
+    fi
 
     # The 'ready' file indicates that the interpreter has been fully built and
     # installed in this directory, so it can be copied to a project without having
