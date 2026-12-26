@@ -2,7 +2,6 @@ name: test
 on: [push]
 env:
   test_dir_name: test-workspace
-  cpython_version: "3.15"
 jobs:
   shellcheck:
     runs-on: ubuntu-latest
@@ -30,6 +29,11 @@ jobs:
         run: sha256sum -c SHA256SUMS
   build-and-test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Oldest and most recent versions that lonesnake supports
+        cpython_version: ["3.11", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install CPython build dependencies
@@ -44,7 +48,7 @@ jobs:
       - name: Install a CPython interpreter and a venv in the test directory
         working-directory: "${{ github.workspace }}/${{ env.test_dir_name }}"
         run:
-          ${{ github.workspace }}/lonesnake --py ${{ env.cpython_version }}
+          ${{ github.workspace }}/lonesnake --py ${{ matrix.cpython_version }}
       - name: Add the venv of the lonesnake environment to the PATH
         run: |
           echo '${{ github.workspace }}/${{ env.test_dir_name }}/.lonesnake/venv/bin' \
@@ -53,8 +57,8 @@ jobs:
         run: |
           which python | \
           grep '${{ github.workspace }}/${{ env.test_dir_name }}/.lonesnake/venv/bin'
-      - name: Check that the environment uses CPython ${{ env.cpython_version }}
-        run: python --version | grep -E '^Python ${{ env.cpython_version }}'
+      - name: Check that the environment uses CPython ${{ matrix.cpython_version }}
+        run: python --version | grep -E '^Python ${{ matrix.cpython_version }}'
       - name: Check that the lonesnake Pip is in use
         run: |
           which pip | \
