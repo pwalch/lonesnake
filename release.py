@@ -31,12 +31,10 @@ SHA256_TABLE_END_MARKER = "# CPYTHON_SHA256_TABLE_END"
 # Sigstore identities of the CPython release managers. A source tarball is only
 # added to the checksum table when its Sigstore bundle was signed by one of
 # them, so that a tampered tarball served with its own bundle is rejected.
-# When a new release manager signs a release, CI fails and this set has to be
+# When a new release manager signs a release, the update workflow fails and this set has to be
 # extended after checking who they are on 'python.org'.
 ACCEPTED_SIGNER_IDENTITIES = frozenset(
     {
-        ("nad@python.org", "https://accounts.google.com"),
-        ("lukasz@python.org", "https://accounts.google.com"),
         ("pablogsal@python.org", "https://accounts.google.com"),
         ("thomas@python.org", "https://accounts.google.com"),
         ("hugo@python.org", "https://github.com/login/oauth"),
