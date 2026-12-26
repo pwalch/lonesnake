@@ -628,11 +628,11 @@ function compile_interpreter() {
         fi
         configure_args+=("--with-openssl=${brew_openssl_prefix}")
 
-        # On macOS, LZMA lib is in a non-standard location when installed
-        # with brew.
+        # macOS provides the LZMA library but not its headers, so we take them
+        # from brew.
         local brew_xz_prefix=""
         if ! brew_xz_prefix="$(brew --prefix xz)"; then
-            error_out "You are on macOS, but the LZMA lib path cannot be found" \
+            error_out "You are on macOS, but the LZMA headers cannot be found" \
                 "with 'brew --prefix xz'. Did you install 'xz' with brew?"
         fi
         # Prepend xz include path to existing CFLAGS, adding a space if needed.
