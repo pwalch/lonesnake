@@ -995,12 +995,12 @@ while [[ "$#" -gt 0 ]]; do
 
         --help|-h)
             usage
-            exit 1
+            exit 0
         ;;
 
         --version|-v)
             echo "${PROG_NAME} ${PROG_VERSION}"
-            exit 1
+            exit 0
         ;;
 
         *)

@@ -237,7 +237,7 @@ function configure_project() {
 
             --help|-h)
                 usage_project
-                exit 1
+                exit 0
             ;;
 
             *)
@@ -322,12 +322,12 @@ fi
 if [[ "$#" -eq 1 ]]; then
     if [[ "$1" == "-v" ]] || [[ "$1" == "--version" ]]; then
         echo "${PROG_NAME} ${PROG_VERSION}"
-        exit 1
+        exit 0
     fi
 
     if [[ "$1" == "-h" ]] || [[ "$1" == "--help" ]]; then
         usage_root
-        exit 1
+        exit 0
     fi
 fi
 
