@@ -7,18 +7,20 @@ jobs:
   shellcheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check the Bash scripts with all the shellcheck rules enabled
         run: shellcheck -o all lonesnake helpers/lonesnake-kit
   checksum-table:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
-          python-version: "3.x"
+          python-version: "3.14"
       - name: Install dependencies
-        run: pip install requests beautifulsoup4
+        run: |
+          pip install --require-hashes --only-binary :all: \
+            -r release-requirements.txt
       - name: Check that the advertised CPython versions can be installed
         run: ./release.py check-sha256-table
       # A stale SHA256SUMS would make the verification step of the
@@ -29,7 +31,7 @@ jobs:
   build-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install CPython build dependencies
         run: |
           sudo apt-get update && \

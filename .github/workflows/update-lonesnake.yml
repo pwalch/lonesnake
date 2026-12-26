@@ -13,19 +13,21 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
-          python-version: "3.x"
+          python-version: "3.14"
 
+      # This job can push to the repository and decides which checksums users
+      # trust, so it only installs dependencies that are pinned by hash.
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install beautifulsoup4 requests
+          pip install --require-hashes --only-binary :all: \
+            -r release-requirements.txt
 
       - name: Get current prog version and next prog version
         id: version_definitions
@@ -46,9 +48,7 @@ jobs:
       - name: Add the missing CPython checksums to the table
         id: update_table
         continue-on-error: true
-        run: |
-          pip install sigstore
-          ./release.py overwrite-sha256-table
+        run: ./release.py overwrite-sha256-table
 
       - name: Check for updates
         id: check_updates

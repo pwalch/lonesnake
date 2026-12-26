@@ -1,0 +1,7 @@
+# Dependencies of 'release.py'. The workflow that publishes the releases installs
+# them, so they are pinned by hash in 'release-requirements.txt'. To update them:
+#   uv pip compile --universal --python-version 3.14 --generate-hashes --upgrade \
+#     --output-file release-requirements.txt release-requirements.in
+beautifulsoup4
+requests
+sigstore
