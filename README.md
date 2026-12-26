@@ -77,7 +77,7 @@ The script is downloaded to a temporary directory and checked against the `SHA25
 **example commands**
 
 - `lonesnake`
-  - generates an environment with the latest CPython version, in the `.lonesnake` directory at the root of the current working directory
+  - generates an environment with the latest patch of CPython 3.13, which is the default version, in the `.lonesnake` directory at the root of the current working directory
 - `lonesnake --py 3.13`
   - same, but with the latest patch of CPython 3.13
 - `lonesnake --py 3.13.0`
