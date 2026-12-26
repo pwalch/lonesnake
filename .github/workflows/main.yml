@@ -49,6 +49,13 @@ jobs:
         working-directory: "${{ github.workspace }}/${{ env.test_dir_name }}"
         run:
           ${{ github.workspace }}/lonesnake --py ${{ matrix.cpython_version }}
+      - name: Check that the cached build is re-used when generating the environment again
+        working-directory: "${{ github.workspace }}/${{ env.test_dir_name }}"
+        run: |
+          ${{ github.workspace }}/lonesnake --py ${{ matrix.cpython_version }} \
+            <<< "y" > second-run.log || { cat second-run.log; exit 1; }
+          cat second-run.log
+          grep "Found a previous build" second-run.log
       - name: Add the venv of the lonesnake environment to the PATH
         run: |
           echo '${{ github.workspace }}/${{ env.test_dir_name }}/.lonesnake/venv/bin' \

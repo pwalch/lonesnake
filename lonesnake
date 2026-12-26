@@ -112,6 +112,25 @@ readonly CPYTHON_SHA256_TABLE="\
 readonly DEFAULT_CP_MINOR="3.15"
 readonly DEFAULT_CP_VERSION="${DEFAULT_CP_MINOR}.${LATEST_PATCH_CP315}"
 
+# Python script that lists the extension modules of an interpreter that can be
+# loaded, in other words those whose system libraries are all available.
+readonly LIST_LOADABLE_MODULES_SCRIPT='
+import importlib
+import pathlib
+import sysconfig
+
+loadable_modules = []
+for path in pathlib.Path(sysconfig.get_config_var("DESTSHARED")).glob("*.so"):
+    module_name = path.name.split(".")[0]
+    try:
+        importlib.import_module(module_name)
+    except Exception:
+        continue
+    loadable_modules.append(module_name)
+
+print("\n".join(sorted(loadable_modules)))
+'
+
 # Color markers
 CLR_BOLD=""
 CLR_UDL=""
@@ -316,7 +335,9 @@ function create_standalone_dir() {
 
     confirm_standalone_dir_replacement
 
-    local cache_source_dir="${CACHE_DIR}/${standalone_version}"
+    local cache_platform=""
+    cache_platform="$(get_cache_platform)"
+    local cache_source_dir="${CACHE_DIR}/${standalone_version}-${cache_platform}"
     ensure_cache_dir "${cache_source_dir}" "${standalone_version}"
 
     echo -e "${CLR_BOLD}CPYTHON INTERPRETER COMPILATION & INSTALLATION${CLR_END}"
@@ -412,6 +433,33 @@ function remove_previous_standalone_dir() {
     echo "  ✅ removed"
 }
 
+function get_cache_platform() {
+    # A home directory can be shared by several systems, for example through
+    # containers, a network drive or Rosetta. They cannot run the builds of each
+    # other, so each of them has its own cache directories.
+    local os_name=""
+    os_name="$(uname -s)"
+    local architecture=""
+    architecture="$(uname -m)"
+    local platform="${os_name}-${architecture}"
+
+    if [[ -r "/etc/os-release" ]]; then
+        # Distributions have different versions of the system libraries. Rolling
+        # ones do not have a version.
+        local distribution=""
+        distribution="$(
+            unset ID VERSION_ID
+            # shellcheck source=/dev/null
+            source "/etc/os-release"
+            echo "${ID:-linux}${VERSION_ID:+-${VERSION_ID}}"
+        )"
+        platform+="-${distribution}"
+    fi
+
+    # Only keep the characters that are safe in a path
+    echo "${platform//[^a-zA-Z0-9._-]/_}"
+}
+
 function ensure_cache_dir() {
     local cache_source_dir="$1"
     local standalone_version="$2"
@@ -445,10 +493,25 @@ function compile_and_install_cpython() {
     # removed below, so we must be sure that nobody else is building in it.
     lock_cache_dir "${cache_source_dir}.lock" "${standalone_version}"
 
-    # The installation directory is part of what makes a cache entry usable, so
-    # entries left by versions of lonesnake that did not install in the cache
-    # are rebuilt.
-    if [[ -f "${ready_file}" ]] && [[ -d "${cache_install_dir}" ]]; then
+    local cache_python_bin="${cache_install_dir}/bin/python${standalone_version%.*}"
+    if [[ -f "${ready_file}" ]]; then
+        # System libraries can be upgraded or removed after the build. The 'ready'
+        # file has the modules that could be loaded at that time, so we check
+        # that it is still the case.
+        local expected_modules=""
+        expected_modules="$(< "${ready_file}")"
+        local loadable_modules=""
+        loadable_modules="$("${cache_python_bin}" -I -c \
+            "${LIST_LOADABLE_MODULES_SCRIPT}" 2> /dev/null || true)"
+        if [[ "${loadable_modules}" != "${expected_modules}" ]]; then
+            echo "  ⚠️  The previous build does not work anymore, probably because a" \
+                "system library that it uses was upgraded or removed. We are going" \
+                "to build it again."
+            rm -f "${ready_file}"
+        fi
+    fi
+
+    if [[ -f "${ready_file}" ]]; then
         skip_compile_interpreter "${standalone_version}" "${cache_source_dir}"
     else
         # If the 'ready' file does not exist, it means a previous build was aborted
@@ -694,10 +757,24 @@ function compile_interpreter() {
     fi
     echo "  ✅ installed the Python interpreter in the cache."
 
-    echo "This file indicates that the CPython interpreter has been fully built" \
-        "and installed in this directory. We use this to know whether the" \
-        "installation can be copied to a project without having to re-compile." \
-        > "${ready_file}"
+    # The 'ready' file indicates that the interpreter has been fully built and
+    # installed in this directory, so it can be copied to a project without having
+    # to re-compile. It is only created once its content is complete.
+    local cache_python_bin="${cache_install_dir}/bin/python${standalone_version%.*}"
+    if ! "${cache_python_bin}" -I -c "${LIST_LOADABLE_MODULES_SCRIPT}" \
+            > "${ready_file}.tmp"; then
+        error_out "Could not load the modules of the interpreter that was built" \
+            "at '${cache_python_bin}'."
+    fi
+    mv "${ready_file}.tmp" "${ready_file}"
+
+    # Until lonesnake 2.0.0, cache directories were only named after the version.
+    local old_cache_dir="${CACHE_DIR}/${standalone_version}"
+    if [[ -d "${old_cache_dir}" ]]; then
+        echo "  ℹ️  An older version of ${PROG_NAME} left a build that is not used" \
+            "anymore. You can remove it with this command:"
+        echo -e "       ${CLR_BGR}rm -rf ${old_cache_dir}${CLR_END}"
+    fi
 }
 
 function verify_source_tarball() {
