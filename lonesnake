@@ -109,8 +109,8 @@ readonly CPYTHON_SHA256_TABLE="\
 # CPYTHON_SHA256_TABLE_END
 
 # Default CPython version if the user does not request a specific version
-readonly DEFAULT_CP_MINOR="3.13"
-readonly DEFAULT_CP_VERSION="${DEFAULT_CP_MINOR}.${LATEST_PATCH_CP313}"
+readonly DEFAULT_CP_MINOR="3.15"
+readonly DEFAULT_CP_VERSION="${DEFAULT_CP_MINOR}.${LATEST_PATCH_CP315}"
 
 # Color markers
 CLR_BOLD=""
