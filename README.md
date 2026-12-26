@@ -21,8 +21,11 @@ I designed `lonesnake` to be much easier to understand for the average developer
 
 ### macOS installation with Brew
 
-- Step 1: `brew tap pwalch/lonesnake`
-- Step 2: `brew install lonesnake`
+```bash
+brew install pwalch/lonesnake/lonesnake
+```
+
+Use the full name, as Homebrew only installs from non-official taps when you explicitly trust them. This command trusts the `lonesnake` formula and nothing else.
 
 ### Linux installation with package manager and curl
 
