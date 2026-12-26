@@ -106,8 +106,9 @@ def main() -> None:
     subparsers.add_parser(
         "overwrite-sha256sums",
         help=(
-            "Overwrite the SHA256SUMS file with the checksum of the lonesnake "
-            "script, so that users can verify the script they download"
+            "Overwrite the SHA256SUMS file with the checksums of the lonesnake "
+            "and lonesnake-kit scripts, so that users can verify the scripts "
+            "they download"
         ),
     )
     subparsers.add_parser(
@@ -158,7 +159,9 @@ def main() -> None:
     elif args.command == "overwrite-sha256-table":
         overwrite_sha256_table(LONESNAKE_SCRIPT_PATH)
     elif args.command == "overwrite-sha256sums":
-        overwrite_sha256sums(SHA256SUMS_PATH, LONESNAKE_SCRIPT_PATH)
+        overwrite_sha256sums(
+            SHA256SUMS_PATH, [LONESNAKE_SCRIPT_PATH, LONESNAKE_KIT_SCRIPT_PATH]
+        )
     elif args.command == "check-sha256-table":
         check_sha256_table(LONESNAKE_SCRIPT_PATH)
     elif args.command == "overwrite-prog-version":
@@ -532,16 +535,15 @@ def extract_bundle_signer(bundle_path: str) -> tuple[str, str]:
     return identities[0], issuer
 
 
-def overwrite_sha256sums(sha256sums_path: str, lonesnake_script_path: str) -> None:
-    # The checksum has to be computed once the script is final, in other words
-    # after its PROG_VERSION was bumped.
-    with open(lonesnake_script_path, "rb") as lonesnake_script_file:
-        checksum = hashlib.sha256(lonesnake_script_file.read()).hexdigest()
-
+def overwrite_sha256sums(sha256sums_path: str, script_paths: list[str]) -> None:
+    # The checksums have to be computed once the scripts are final, in other
+    # words after their PROG_VERSION was bumped.
     with open(sha256sums_path, "w") as sha256sums_file:
-        sha256sums_file.write(f"{checksum}  {lonesnake_script_path}\n")
-
-    print(f"{checksum}  {lonesnake_script_path}")
+        for script_path in script_paths:
+            with open(script_path, "rb") as script_file:
+                checksum = hashlib.sha256(script_file.read()).hexdigest()
+            sha256sums_file.write(f"{checksum}  {script_path}\n")
+            print(f"{checksum}  {script_path}")
 
 
 def check_sha256_table(lonesnake_script_path: str) -> None:

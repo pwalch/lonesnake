@@ -24,7 +24,7 @@ jobs:
       # A stale SHA256SUMS would make the verification step of the
       # installation instructions fail. Run './release.py overwrite-sha256sums'
       # to refresh it.
-      - name: Check that SHA256SUMS matches the script
+      - name: Check that SHA256SUMS matches the scripts
         run: sha256sum -c SHA256SUMS
   build-and-test:
     runs-on: ubuntu-latest
